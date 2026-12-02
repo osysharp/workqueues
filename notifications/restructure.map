@@ -1,0 +1,9 @@
+# restructure.map — written by `osy restructure --apply`: old key -> new key, one line per moved declaration.
+# Read by the deploy and by repository checks that key by name. Keep it until the deployed move has passed them.
+Osysharp.WorkQueues.Notifications.InboxNotify -> Osysharp.WorkQueues.Notifications.InboxNotifications.Tell
+Osysharp.WorkQueues.Notifications.InboxNotifyAll -> Osysharp.WorkQueues.Notifications.InboxNotifications.TellEach
+Osysharp.WorkQueues.Notifications.TellTheCover -> Osysharp.WorkQueues.Notifications.InboxNotifications.TellTheCover
+Osysharp.WorkQueues.Notifications.TellTheHolder -> Osysharp.WorkQueues.Notifications.InboxNotifications.TellTheHolder
+Osysharp.WorkQueues.Notifications.TellTheLeadsNobodyPickedItUp -> Osysharp.WorkQueues.Notifications.InboxNotifications.TellTheLeadsNobodyPickedItUp
+Osysharp.WorkQueues.Notifications.TellTheLeadsOfAPromise -> Osysharp.WorkQueues.Notifications.InboxNotifications.TellTheLeadsOfAPromise
+Osysharp.WorkQueues.Notifications.TellTheOffered -> Osysharp.WorkQueues.Notifications.InboxNotifications.TellTheOffered

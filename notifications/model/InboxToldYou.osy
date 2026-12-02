@@ -1,0 +1,15 @@
+namespace Osysharp.WorkQueues.Notifications;
+
+using Osysharp.WorkQueues;
+
+/// What the inbox told somebody — its own event, kept as it was (`Events.Write`) and said TO them when they read it
+/// (`InboxNotice`). Nobody is offered it as a trigger or a webhook: it is how a notification says an inbox event.
+[Event("The inbox told you")]
+internal sealed class InboxToldYou {
+  public WorkItem Item;
+  public string Said = "";
+  public override string Sentence() {
+    var e = Events.Read(Said);
+    return e == null ? "Something happened." : InboxNotice(e!);
+  }
+}

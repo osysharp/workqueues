@@ -1,0 +1,15 @@
+# restructure.map — written by `osy restructure --apply`: old key -> new key, one line per moved declaration.
+# Read by the deploy and by repository checks that key by name. Keep it until the deployed move has passed them.
+Osysharp.WorkQueues.Reports.ArrivedAt -> Osysharp.WorkQueues.Reports.InboxWorkReport.ArrivedAt
+Osysharp.WorkQueues.Reports.Cap -> Osysharp.WorkQueues.Reports.InboxReportWords.Capitalized
+Osysharp.WorkQueues.Reports.DoneAt -> Osysharp.WorkQueues.Reports.InboxWorkReport.DoneAt
+Osysharp.WorkQueues.Reports.FirstRespondedAt -> Osysharp.WorkQueues.Reports.InboxWorkReport.FirstRespondedAt
+Osysharp.WorkQueues.Reports.HandlingPath -> Osysharp.WorkQueues.Reports.InboxWorkReport.HandlingPath
+Osysharp.WorkQueues.Reports.InboxPromiseSource -> Osysharp.WorkQueues.Reports.InboxPromiseReport.SourceOf
+Osysharp.WorkQueues.Reports.InboxPromises -> Osysharp.WorkQueues.Reports.InboxPromiseReport.Build
+Osysharp.WorkQueues.Reports.InboxWork -> Osysharp.WorkQueues.Reports.InboxWorkReport.Build
+Osysharp.WorkQueues.Reports.InboxWorkSource -> Osysharp.WorkQueues.Reports.InboxWorkReport.SourceOf
+Osysharp.WorkQueues.Reports.IsDone -> Osysharp.WorkQueues.Reports.InboxWorkReport.IsDone
+Osysharp.WorkQueues.Reports.PromiseSourceOf -> Osysharp.WorkQueues.Reports.InboxPromiseReport.Describe
+Osysharp.WorkQueues.Reports.WorkDimensions -> Osysharp.WorkQueues.Reports.InboxReportWords.WorkDimensions
+Osysharp.WorkQueues.Reports.WorkSourceOf -> Osysharp.WorkQueues.Reports.InboxWorkReport.Describe

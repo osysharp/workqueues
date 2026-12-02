@@ -7,23 +7,23 @@
 //   per source, which of its item kinds it reports on and in which words:
 //
 //       public class TicketReports : IReportSource {
-//         public ReportSource Describe() { return InboxWorkSource("tickets", Explore.Root<Ticket>(), HelpdeskWords()); }
+//         public ReportSource Describe() { return InboxWorkReport.SourceOf("tickets", Explore.Root<Ticket>(), HelpdeskWords()); }
 //       }
 //       public class PromiseReports : IReportSource {
-//         public ReportSource Describe() { return InboxPromiseSource("promises", HelpdeskWords()); }
+//         public ReportSource Describe() { return InboxPromiseReport.SourceOf("promises", HelpdeskWords()); }
 //       }
 //
 // ⚑ DEFINITIONS, said once and in the figures' own hints:
-//   · the WORK source counts items by when they ARRIVED (`ArrivedAt`) — "of what arrived in March, how much is done, how
+//   · the WORK source counts items by when they ARRIVED (`InboxWorkReport.ArrivedAt`) — "of what arrived in March, how much is done, how
 //     soon was it answered" — so a figure never changes its denominator under a reader's feet;
-//   · first reply and time to done are CALENDAR time from arrival (`FirstRespondedAt`/`DoneAt` − `ArrivedAt`), the time
+//   · first reply and time to done are CALENDAR time from arrival (`InboxWorkReport.FirstRespondedAt`/`InboxWorkReport.DoneAt` − `InboxWorkReport.ArrivedAt`), the time
 //     the requester actually waited; the PROMISE source has the same in the item's BUSINESS hours, as the clocks
 //     counted it (`SlaClock.BusinessTime`);
 //   · a promise is counted by when it STARTED, once it has ended — met in time, or met late; a promise still running is
 //     neither kept nor missed yet, and a cancelled one measured nothing.
 package Osysharp.WorkQueues.Reports {
-  version "0.3.0";
-  minPlatform "0.14.0";
+  version "1.0.0";
+  minPlatform "0.27.0";
   summary     "Osysharp.Reports sources for Osysharp.WorkQueues — arrived, done, first reply and time to done (median and slowest tenth), open now, and promises kept, by agent, queue, channel, organization, tier and priority.";
   completes   Osysharp.WorkQueues@1, Osysharp.Reports@1;
   model "model/*.osy";
@@ -34,4 +34,5 @@ package Osysharp.WorkQueues.Reports {
   use Osysharp.Reports@1;
   use Osysharp.Explore;
   tests "tests";
+  layout "Osysharp.WorkQueues.Reports" members;
 }

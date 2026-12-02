@@ -1,0 +1,87 @@
+namespace Osysharp.WorkQueues.Reports;
+
+using Osysharp.Reports;
+using Osysharp.Explore;
+
+/// THE WORK SOURCE with its measures as members — `work.Done`, `work.FirstReply` — so an overview names them by
+/// reference and a misspelt one is a compile error.
+public class InboxWorkReport {
+  public ReportSource Source = new ReportSource();
+  public ReportMeasure Arrived = new ReportMeasure();
+  public ReportMeasure Done = new ReportMeasure();
+  public ReportMeasure DoneShare = new ReportMeasure();
+  public ReportMeasure FirstReply = new ReportMeasure();
+  public ReportMeasure FirstReplySlowest = new ReportMeasure();
+  public ReportMeasure ToDone = new ReportMeasure();
+  public ReportMeasure ToDoneSlowest = new ReportMeasure();
+  public ReportMeasure Open = new ReportMeasure();
+
+  // The paths both sources read, written once — each is checked against the model when the kit compiles.
+  public static string ArrivedAt() { return Explore.Path<WorkItem>(w => w.ArrivedAt); }
+  public static 
+
+  string FirstRespondedAt() { return Explore.Path<WorkItem>(w => w.FirstRespondedAt); }
+  public static 
+
+  string DoneAt() { return Explore.Path<WorkItem>(w => w.DoneAt); }
+  public static 
+
+  string HandlingPath() { return Explore.Path<WorkItem>(w => w.Handling); }
+
+  /// Done or closed — the work finished. A cancelled item was not done; it is neither done nor open.
+  public static ExploreFilter IsDone() {
+    return new ExploreFilter { Field = HandlingPath(), Op = FilterOp.IsAnyOf, Values = ["Done", "Closed"] };
+  }
+
+  /// THE WORK SOURCE over the app's own item kind — `root` is `Explore.Root<Ticket>()`. Counted by when items ARRIVED.
+  /// Measures: `arrived`, `done`, `doneShare`, `firstReply` + `firstReplySlowest`, `toDone` + `toDoneSlowest`, `open`
+  /// (as things stand — show it with an overview's `now`), `reopened`.
+  public static ReportSource SourceOf(string key, string root, InboxReportWords words) {
+    return Build(key, root, words).Source;
+  }
+
+  public static InboxWorkReport Build(string key, string root, InboxReportWords words) {
+    var source = Keyed(Describe(key, root, words));
+    var m = source.Measures;
+    return new InboxWorkReport { Source = source, Arrived = m[0], Done = m[1], DoneShare = m[2], FirstReply = m[3],
+                                 FirstReplySlowest = m[4], ToDone = m[5], ToDoneSlowest = m[6], Open = m[7] };
+  }
+
+  public static ReportSource Describe(string key, string root, InboxReportWords words) {
+    var done = words.Done.ToLower();
+    return new ReportSource {
+      Key = key, Title = words.Title, Root = root, Noun = words.Noun, Nouns = words.Nouns, Date = ArrivedAt(),
+      Measures = [
+        new ReportMeasure { Label = words.Title, Hint = $"{InboxReportWords.Capitalized(words.Nouns)} that arrived in the period.", Format = FigureFormat.Count,
+                            Measure = new ExploreMeasure { Name = "arrived" } },
+        new ReportMeasure { Label = words.Done, Hint = $"Of those, {done} by now.", Format = FigureFormat.Count,
+                            Measure = new ExploreMeasure { Name = "done", Where = [IsDone()] } },
+        new ReportMeasure { Label = $"{words.Done} share", Hint = $"{words.Done}, of everything that arrived.", Format = FigureFormat.Percent,
+                            Measure = new ExploreMeasure { Name = "doneShare", Kind = MeasureKind.Ratio, Numerator = "done", Denominator = "arrived" } },
+        new ReportMeasure { Label = "First reply", HigherIsBetter = false, Format = FigureFormat.Duration,
+                            Hint = $"Half of the answered {words.Nouns} had a first reply sooner than this, in calendar time.",
+                            Measure = new ExploreMeasure { Name = "firstReply", Kind = MeasureKind.Median, Field = FirstRespondedAt(), Since = ArrivedAt() } },
+        new ReportMeasure { Label = "First reply, slowest tenth", HigherIsBetter = false, Format = FigureFormat.Duration,
+                            Hint = $"Nine in ten answered {words.Nouns} had a first reply sooner than this.",
+                            Measure = new ExploreMeasure { Name = "firstReplySlowest", Kind = MeasureKind.Percentile, Fraction = 0.9m,
+                                                           Field = FirstRespondedAt(), Since = ArrivedAt() } },
+        new ReportMeasure { Label = $"Time to {words.Finish}", HigherIsBetter = false, Format = FigureFormat.Duration,
+                            Hint = $"Half of the {done} {words.Nouns} were {done} sooner than this, in calendar time.",
+                            Measure = new ExploreMeasure { Name = "toDone", Kind = MeasureKind.Median, Field = DoneAt(), Since = ArrivedAt(),
+                                                           Where = [IsDone()] } },
+        new ReportMeasure { Label = $"Time to {words.Finish}, slowest tenth", HigherIsBetter = false, Format = FigureFormat.Duration,
+                            Hint = $"Nine in ten {done} {words.Nouns} were {done} sooner than this.",
+                            Measure = new ExploreMeasure { Name = "toDoneSlowest", Kind = MeasureKind.Percentile, Fraction = 0.9m,
+                                                           Field = DoneAt(), Since = ArrivedAt(), Where = [IsDone()] } },
+        new ReportMeasure { Label = "Open", HigherIsBetter = false, Format = FigureFormat.Count,
+                            Hint = $"{InboxReportWords.Capitalized(words.Nouns)} not {done} or cancelled, whenever they arrived.",
+                            Measure = new ExploreMeasure { Name = "open", Where = [
+                              new ExploreFilter { Field = HandlingPath(), Op = FilterOp.IsNot, Values = ["Done"] },
+                              new ExploreFilter { Field = HandlingPath(), Op = FilterOp.IsNot, Values = ["Closed"] },
+                              new ExploreFilter { Field = HandlingPath(), Op = FilterOp.IsNot, Values = ["Cancelled"] }] } },
+      ],
+      Dimensions = InboxReportWords.WorkDimensions("", words),
+      RowFields = [Explore.Path<WorkItem>(w => w.Reference), Explore.Path<WorkItem>(w => w.Title), ArrivedAt()],
+    };
+  }
+}

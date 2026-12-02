@@ -57,11 +57,11 @@ public InboxReportWords DeskWords() {
 }
 
 public class JobReports : IReportSource {
-  public ReportSource Describe() { return InboxWorkSource("jobs", Explore.Root<Job>(), DeskWords()); }
+  public ReportSource Describe() { return InboxWorkReport.SourceOf("jobs", Explore.Root<Job>(), DeskWords()); }
 }
 
 public class PromiseReports : IReportSource {
-  public ReportSource Describe() { return InboxPromiseSource("promises", DeskWords()); }
+  public ReportSource Describe() { return InboxPromiseReport.SourceOf("promises", DeskWords()); }
 }
 
 app.Inbox = new InboxSetup { DefaultQueue = "Plumbing", AgentsHandOn = false };

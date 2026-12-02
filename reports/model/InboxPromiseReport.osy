@@ -1,0 +1,61 @@
+namespace Osysharp.WorkQueues.Reports;
+
+using Osysharp.Reports;
+using Osysharp.Explore;
+
+/// THE PROMISE SOURCE with its measures as members — `promises.KeptShare`.
+public class InboxPromiseReport {
+  public ReportSource Source = new ReportSource();
+  public ReportMeasure Ended = new ReportMeasure();
+  public ReportMeasure Kept = new ReportMeasure();
+  public ReportMeasure KeptShare = new ReportMeasure();
+  public ReportMeasure Missed = new ReportMeasure();
+  public ReportMeasure FirstReplyHours = new ReportMeasure();
+  public ReportMeasure ToDoneHours = new ReportMeasure();
+
+  /// THE PROMISE SOURCE — every service-level promise on every item (`SlaClock`), counted by when it STARTED, once it has
+  /// ended. Measures: `ended`, `kept`, `keptShare`, `missed`, `firstReplyHours` + `toDoneHours` (business time, as the
+  /// clocks counted it). Groupings: the promise, and the item's — under the same words as the work source.
+  public static ReportSource SourceOf(string key, InboxReportWords words) {
+    return Build(key, words).Source;
+  }
+
+  public static InboxPromiseReport Build(string key, InboxReportWords words) {
+    var source = Keyed(Describe(key, words));
+    var m = source.Measures;
+    return new InboxPromiseReport { Source = source, Ended = m[0], Kept = m[1], KeptShare = m[2], Missed = m[3],
+                                    FirstReplyHours = m[4], ToDoneHours = m[5] };
+  }
+
+  public static ReportSource Describe(string key, InboxReportWords words) {
+    var outcome = Explore.Path<SlaClock>(c => c.Outcome);
+    var metric = Explore.Path<SlaClock>(c => c.Metric);
+    var ended = new ExploreFilter { Field = outcome, Op = FilterOp.IsAnyOf, Values = ["Met", "Breached"] };
+    var business = Explore.Path<SlaClock>(c => c.BusinessTime);
+    return new ReportSource {
+      Key = key, Title = "Promises", Root = Explore.Root<SlaClock>(), Noun = "promise", Nouns = "promises",
+      Date = Explore.Path<SlaClock>(c => c.StartedAt),
+      Measures = [
+        new ReportMeasure { Label = "Promises ended", Hint = "Promises that ran their course — met in time or late.", Format = FigureFormat.Count,
+                            Measure = new ExploreMeasure { Name = "ended", Where = [ended] } },
+        new ReportMeasure { Label = "Kept", Hint = "Promises met in time.", Format = FigureFormat.Count,
+                            Measure = new ExploreMeasure { Name = "kept", Where = [new ExploreFilter { Field = outcome, Op = FilterOp.Is, Values = ["Met"] }] } },
+        new ReportMeasure { Label = "Promises kept", Hint = "Of the promises that ended, the share met in time.", Format = FigureFormat.Percent,
+                            Measure = new ExploreMeasure { Name = "keptShare", Kind = MeasureKind.Ratio, Numerator = "kept", Denominator = "ended" } },
+        new ReportMeasure { Label = "Missed", Hint = "Promises that ran out — answered late, or still owed.", Format = FigureFormat.Count,
+                            HigherIsBetter = false,
+                            Measure = new ExploreMeasure { Name = "missed", Where = [new ExploreFilter { Field = Explore.Path<SlaClock>(c => c.BreachedAt), Op = FilterOp.HasValue }] } },
+        new ReportMeasure { Label = "First reply, business hours", HigherIsBetter = false, Format = FigureFormat.Duration,
+                            Hint = "Half of the first replies came sooner than this, counted in the item's business hours.",
+                            Measure = new ExploreMeasure { Name = "firstReplyHours", Kind = MeasureKind.Median, Field = business, Where = [ended,
+                              new ExploreFilter { Field = metric, Op = FilterOp.Is, Values = ["FirstResponse"] }] } },
+        new ReportMeasure { Label = $"Time to {words.Finish}, business hours", HigherIsBetter = false, Format = FigureFormat.Duration,
+                            Hint = "Half were finished sooner than this, counted in the item's business hours.",
+                            Measure = new ExploreMeasure { Name = "toDoneHours", Kind = MeasureKind.Median, Field = business, Where = [ended,
+                              new ExploreFilter { Field = metric, Op = FilterOp.Is, Values = ["Resolution"] }] } },
+      ],
+      Dimensions = InboxReportWords.WorkDimensions(Explore.Path<SlaClock>(c => c.Item) + ".", words)
+        .Concat([new ReportDimension { Field = metric, Label = "Promise" }]).ToList(),
+    };
+  }
+}

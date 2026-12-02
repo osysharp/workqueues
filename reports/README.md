@@ -20,11 +20,11 @@ public InboxReportWords DeskWords() {
 }
 
 public class TicketReports : IReportSource {
-  public ReportSource Describe() { return InboxWorkSource("tickets", Explore.Root<Ticket>(), DeskWords()); }
+  public ReportSource Describe() { return InboxWorkReport.SourceOf("tickets", Explore.Root<Ticket>(), DeskWords()); }
 }
 
 public class PromiseReports : IReportSource {
-  public ReportSource Describe() { return InboxPromiseSource("promises", DeskWords()); }
+  public ReportSource Describe() { return InboxPromiseReport.SourceOf("promises", DeskWords()); }
 }
 
 // The overview: tickets and the promises kept on them, side by side, by agent, queue, company…

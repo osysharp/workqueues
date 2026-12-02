@@ -1,0 +1,158 @@
+# restructure.plan — Osysharp.WorkQueues.Reports
+# Written by `osy restructure --plan`. It changes no source: review it in a diff, then choose
+#   a home: add `pin <Name> -> <Type>` under "pins";
+#   a name: edit the third column of its line in the rename list;
+#   a class or an actor stays a type where it is: add `keep <Name>` under "pins".
+# Run `osy restructure --plan` again: it keeps your lines and checks each one.
+# `osy restructure --apply` moves exactly the rows below, and refuses a plan the code no longer gives.
+#
+# folder: the whole package
+# 16 declarations: 13 given a home (0 as instance members, 0 beside their type), 0 tied, 0 with no home, 3 stay.
+# names: 7 renamed, 0 need a name, 6 keep theirs.
+
+## dependents — 1 project uses the package: read for what they name, rewritten by --apply, checked and tested with it
+../../Apps/harbour      app
+
+## docs — 1 page read, 1 osy sample: rewritten by --apply through the same map; a part of a sample that does not parse is left as it is
+README.md
+# left untouched, does not parse as Osy#: README.md:11
+
+## prose that may name a moved declaration — bare words, not rewritten: read each, and rewrite the ones that mean it
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:101: WorkSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:105: WorkSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:11: PromiseSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:14: PromiseSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:17: PromiseSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:20: PromiseSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:23: PromiseSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:26: PromiseSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:29: PromiseSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:32: PromiseSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:35: PromiseSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:38: PromiseSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:41: PromiseSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:45: PromiseSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:48: PromiseSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:55: PromiseSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:58: WorkSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:59: WorkSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:63: WorkSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:67: WorkSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:71: WorkSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:75: WorkSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:79: WorkSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:7: PromiseSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:80: Cap
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:83: WorkSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:84: Cap
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:87: WorkSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:8: PromiseSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:91: WorkSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:94: WorkSourceOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.Reports.osy:97: WorkSourceOf
+# ../../Apps/harbour/locales/ar.osy:1374: WorkSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:101: WorkSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:105: WorkSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:11: PromiseSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:14: PromiseSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:17: PromiseSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:20: PromiseSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:23: PromiseSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:26: PromiseSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:29: PromiseSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:32: PromiseSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:35: PromiseSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:38: PromiseSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:41: PromiseSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:45: PromiseSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:48: PromiseSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:55: PromiseSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:58: WorkSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:59: WorkSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:63: WorkSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:67: WorkSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:71: WorkSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:75: WorkSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:79: WorkSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:7: PromiseSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:80: Cap
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:83: WorkSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:84: Cap
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:87: WorkSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:8: PromiseSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:91: WorkSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:94: WorkSourceOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.Reports.osy:97: WorkSourceOf
+# ../../Apps/harbour/locales/sv.osy:1374: WorkSourceOf
+# package.osy:10: InboxWorkSource
+# package.osy:13: InboxPromiseSource
+
+## homes — name, kind, home, as; why; how many references name it
+ArrivedAt               function  -> InboxWorkReport     static              # pinned · 6 references in 1 file
+Cap                     function  -> InboxReportWords    static              # pinned · 2 references in 1 file
+DoneAt                  function  -> InboxWorkReport     static              # pinned · 2 references in 1 file
+FirstRespondedAt        function  -> InboxWorkReport     static              # pinned · 2 references in 1 file
+HandlingPath            function  -> InboxWorkReport     static              # pinned · 4 references in 1 file
+InboxPromiseSource      function  -> InboxPromiseReport  static              # pinned · 1 reference in 1 file
+InboxPromises           function  -> InboxPromiseReport  static              # pinned · 2 references in 2 files
+InboxWork               function  -> InboxWorkReport     static              # pinned · 2 references in 2 files
+InboxWorkSource         function  -> InboxWorkReport     static              # pinned · 1 reference in 1 file
+IsDone                  function  -> InboxWorkReport     static              # pinned · 3 references in 1 file
+PromiseSourceOf         function  -> InboxPromiseReport  static              # pinned · 1 reference in 1 file
+WorkDimensions          function  -> InboxReportWords    static              # pinned · 2 references in 1 file
+WorkSourceOf            function  -> InboxWorkReport     static              # pinned · 1 reference in 1 file
+
+## files — each goes to a file of its own, named after it, beside the one it leaves (the layout: a file is about one thing)
+InboxReportWords        class     -> model/InboxReportWords.osy # from model/Sources.osy
+InboxWorkReport         class     -> model/InboxWorkReport.osy # from model/Sources.osy
+InboxPromiseReport      class     -> model/InboxPromiseReport.osy # from model/Sources.osy
+
+## stays
+InboxPromiseReport      class     # a class the plan gives members stays its own type
+InboxReportWords        class     # a class the plan gives members stays its own type
+InboxWorkReport         class     # a class the plan gives members stays its own type
+
+## ties — nothing is guessed: each stays where it is until you pin it
+
+## no home — nothing ties it to one of the folder's types; it stays
+
+## could be instance — its first parameter is its home, but it is published by name, a saga undo calls it, it has overloads or a caller passes null, so it stays static
+
+## could be private — every reference is inside its home; the tool never narrows, a reviewer may
+ArrivedAt
+DoneAt
+FirstRespondedAt
+HandlingPath
+IsDone
+PromiseSourceOf
+WorkSourceOf
+
+## pins
+pin ArrivedAt -> InboxWorkReport
+pin Cap -> InboxReportWords
+pin DoneAt -> InboxWorkReport
+pin FirstRespondedAt -> InboxWorkReport
+pin HandlingPath -> InboxWorkReport
+pin InboxPromiseSource -> InboxPromiseReport
+pin InboxPromises -> InboxPromiseReport
+pin InboxWork -> InboxWorkReport
+pin InboxWorkSource -> InboxWorkReport
+pin IsDone -> InboxWorkReport
+pin PromiseSourceOf -> InboxPromiseReport
+pin WorkDimensions -> InboxReportWords
+pin WorkSourceOf -> InboxWorkReport
+
+## rename list — old name, the tool's proposal, the name it gets. Edit the third column to choose another.
+ArrivedAt               InboxWorkReport.ArrivedAt              InboxWorkReport.ArrivedAt
+Cap                     InboxReportWords.Cap                   InboxReportWords.Capitalized           # yours
+DoneAt                  InboxWorkReport.DoneAt                 InboxWorkReport.DoneAt
+FirstRespondedAt        InboxWorkReport.FirstRespondedAt       InboxWorkReport.FirstRespondedAt
+HandlingPath            InboxWorkReport.HandlingPath           InboxWorkReport.HandlingPath
+InboxPromiseSource      InboxPromiseReport.InboxPromiseSource  InboxPromiseReport.SourceOf            # needs a name: the name of a field of its home (`Source`); yours
+InboxPromises           InboxPromiseReport.InboxPromises       InboxPromiseReport.Build               # needs a name: one word (candidate `Promises`); yours
+InboxWork               InboxWorkReport.InboxWork              InboxWorkReport.Build                  # needs a name: one word (candidate `Work`); yours
+InboxWorkSource         InboxWorkReport.InboxWorkSource        InboxWorkReport.SourceOf               # needs a name: the name of a field of its home (`Source`); yours
+IsDone                  InboxWorkReport.IsDone                 InboxWorkReport.IsDone
+PromiseSourceOf         InboxPromiseReport.PromiseSourceOf     InboxPromiseReport.Describe            # yours
+WorkDimensions          InboxReportWords.WorkDimensions        InboxReportWords.WorkDimensions
+WorkSourceOf            InboxWorkReport.WorkSourceOf           InboxWorkReport.Describe               # yours

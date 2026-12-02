@@ -1,0 +1,39 @@
+namespace Osysharp.WorkQueues.Reports;
+
+using Osysharp.WorkQueues;
+using Osysharp.Reports;
+
+/// The app's words for its inbox — what an item is called, what "done" is, and what its groupings are called. Both
+/// sources take the SAME words, which is what lets an overview put a figure from each in one breakdown: it joins them on
+/// the grouping of the same name ("Agent" in both).
+public class InboxReportWords {
+  /// The source's title, and an item in the singular and the plural — "Tickets", "ticket", "tickets".
+  public string Title = "Items";
+  public string Noun = "item";
+  public string Nouns = "items";
+  /// The app's word for done — "Solved", "Approved", "Closed" — and the verb for getting there: "Time to solve".
+  public string Done = "Done";
+  public string Finish = "finish";
+  public string Agent = "Agent";
+  public string Queue = "Queue";
+  public string Channel = "Channel";
+  public string Organization = "Organization";
+  public string Tier = "Tier";
+  public string Priority = "Priority";
+
+  /// The item's groupings, under the app's words — from the item itself (`prefix` ""), or from a row that points at one
+  /// (`"Item."`).
+  public static List<ReportDimension> WorkDimensions(string prefix, InboxReportWords words) {
+    return [
+      new ReportDimension { Field = prefix + Explore.Path<WorkItem>(w => w.Assignee), Label = words.Agent },
+      new ReportDimension { Field = prefix + Explore.Path<WorkItem>(w => w.Queue), Label = words.Queue },
+      new ReportDimension { Field = prefix + Explore.Path<WorkItem>(w => w.Channel), Label = words.Channel },
+      new ReportDimension { Field = prefix + Explore.Path<WorkItem>(w => w.Organization), Label = words.Organization },
+      new ReportDimension { Field = prefix + Explore.Path<WorkItem>(w => w.Organization.Tier), Label = words.Tier },
+      new ReportDimension { Field = prefix + Explore.Path<WorkItem>(w => w.Priority), Label = words.Priority },
+    ];
+  }
+
+  /// "tickets" → "Tickets".
+  public static string Capitalized(string s) { return s == "" ? s : s.Substring(0, 1).ToUpper() + s.Substring(1); }
+}

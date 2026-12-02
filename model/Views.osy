@@ -259,7 +259,6 @@ public List<WorkRow> RowsOf(InboxView view) {
 /// The views the viewer has: the shared ones, then their own.
 [SuppressWarning("cost-unbounded-read")]   // the shared views and the caller's own — configuration, not data
 public List<InboxView> ViewsOf() {
-  var me = Session.CurrentUser;
   return InboxView.Where(v => v.Active).OrderBy(v => v.Position).ThenBy(v => v.Name).ToList();
 }
 

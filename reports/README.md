@@ -9,7 +9,7 @@ reports, and `Osysharp.Reports` knows nothing about inboxes. Add both and say, i
 
 ```osy
 use Osysharp.WorkQueues@1;
-use Osysharp.Reports@1;
+use Osysharp.Reports@2;
 // Osysharp.WorkQueues.Reports is not written: it arrives by itself, because the app uses what it completes (`osy lock` says so)
 use Osysharp.Explore;
 
@@ -136,8 +136,8 @@ void the_week_reads_as_worked_out_by_hand() {
   Assert.Equal("14 h", Figure("jobs", "toDone"));
 
   // Open: what stands open now, whenever it arrived.
-  var s = ReportSourceOrNull("jobs")!;
-  var open = RunSourceNow("jobs", new ExploreQuery { Root = s.Root, Measures = [s.Measures.Single(m => m.Measure.Name == "open").Measure] });
+  var s = ReportSource.OfKey("jobs")!;
+  var open = ReportQuery.RunNow("jobs", new ExploreQuery { Root = s.Root, Measures = [s.Measures.Single(m => m.Measure.Name == "open").Measure] });
   Assert.Equal(2m, open.Rows[0].Cells[0].Number);
 
   // A promise is kept or missed once it has ended, and measured in business hours: first replies 1h, 3h (j2's 19

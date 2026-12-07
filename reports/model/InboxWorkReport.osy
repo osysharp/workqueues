@@ -41,7 +41,7 @@ public class InboxWorkReport {
   }
 
   public static InboxWorkReport Build(string key, string root, InboxReportWords words) {
-    var source = Keyed(Describe(key, root, words));
+    var source = ReportSource.Keyed(Describe(key, root, words));
     var m = source.Measures;
     return new InboxWorkReport { Source = source, Arrived = m[0], Done = m[1], DoneShare = m[2], FirstReply = m[3],
                                  FirstReplySlowest = m[4], ToDone = m[5], ToDoneSlowest = m[6], Open = m[7] };

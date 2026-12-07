@@ -21,7 +21,7 @@ public class InboxPromiseReport {
   }
 
   public static InboxPromiseReport Build(string key, InboxReportWords words) {
-    var source = Keyed(Describe(key, words));
+    var source = ReportSource.Keyed(Describe(key, words));
     var m = source.Measures;
     return new InboxPromiseReport { Source = source, Ended = m[0], Kept = m[1], KeptShare = m[2], Missed = m[3],
                                     FirstReplyHours = m[4], ToDoneHours = m[5] };

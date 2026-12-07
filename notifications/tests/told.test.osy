@@ -40,7 +40,7 @@ Repair Reported(string title, bool sensitive = false, string queue = "Repairs") 
 /// from a test body nobody is signed in to is a row that caller cannot read, and such a call is refused before it runs.
 List<string> MyBell() {
   Background.Settle();
-  return MyNotificationLines().Select(l => l.Sentence).ToList();
+  return MyNotifications.Lines().Select(l => l.Sentence).ToList();
 }
 
 Person Named(string name) { return Person.Single(p => p.DisplayName == name); }

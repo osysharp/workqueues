@@ -6,8 +6,8 @@ app InboxNotificationsKitTests {
   tests "**/*.test.osy";
   use Osysharp.Identity@0;
   use Osysharp.Organizations@0;
-  use Osysharp.Organizations.ServicePlans@0;
-  use Osysharp.Presence@0;
+  use Osysharp.Organizations.ServicePlans@1;
+  use Osysharp.Presence@1;
   use Osysharp.Observability;
   use Osysharp.Workflow;
   use Osysharp.ServiceHours;
@@ -15,7 +15,7 @@ app InboxNotificationsKitTests {
   use Osysharp.WorkQueues@1;
   use Osysharp.Mail@0;
   use Osysharp.EmailTemplates@0;
-  use Osysharp.Notifications@1;
+  use Osysharp.Notifications@2;
   // Osysharp.WorkQueues.Notifications, the package under test, is not written: it arrives by itself because this app uses
   // Inbox and Notifications, which it completes (`osy lock` includes it and says so).
 }

@@ -11,7 +11,7 @@ the holder; his bell says "First reply is at risk." Nobody wrote a line of code 
 
 ```osy
 use Osysharp.WorkQueues@1;
-use Osysharp.Notifications@1;
+use Osysharp.Notifications@2;
 // Osysharp.WorkQueues.Notifications is not written: it arrives by itself, because the app uses what it completes (`osy lock` says so)
 ```
 

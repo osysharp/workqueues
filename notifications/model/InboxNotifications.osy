@@ -34,7 +34,7 @@ public static class InboxNotifications {
   public static void Tell(Principal person, Event e) {
     var about = Events.About(e);
     if (about is WorkItem item) {
-      Notify(person, new InboxToldYou { Item = item, Said = Events.Write(e) },
+      Notifier.Notify(person, new InboxToldYou { Item = item, Said = Events.Write(e) },
              key: "inbox:" + item.Id.ToString() + ":" + Events.Name(e));
     }
   }

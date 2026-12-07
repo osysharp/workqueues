@@ -124,7 +124,7 @@ public entity SlaClock {
 /// The tier an item is served at: its organisation's, else the default tier.
 public OrganizationTier? TierOf(WorkItem item) {
   if (item.Organization != null && item.Organization.Tier != null) { return item.Organization.Tier; }
-  return DefaultTier();
+  return OrganizationTier.DefaultTier();
 }
 
 /// The policy `item` is promised by: of the active policies whose every stated condition matches, the one stating the
@@ -141,7 +141,7 @@ public SlaPolicy? PolicyFor(WorkItem item) {
 /// `PolicyFor`, for an item whose tier the caller has already read.
 SlaPolicy? PolicyAt(WorkItem item, OrganizationTier? tier) {
   if (item.DueAt != null) { return null; }
-  var vip = item.Requester != null && IsVipPerson(item.Requester!);
+  var vip = item.Requester != null && VipMembership.IsVip(item.Requester!);
   return PolicyMatching(item.Priority, tier, item.Queue, item.Channel, item.Segment, item.Kind, vip);
 }
 
@@ -170,7 +170,7 @@ public SlaPolicy? PolicyMatching(WorkPriority priority, OrganizationTier? tier, 
 /// the hours it counts in; or that nothing is promised. `tier` none: the default tier.
 [SuppressWarning("cost-unbounded-read")]   // one policy's targets — at most one per metric
 public string WhichPolicy(WorkPriority priority, Guid? tier, Guid? queue, string channel, string kind, bool vip) {
-  var t = tier == null ? DefaultTier() : OrganizationTier.FirstOrDefault(x => x.Id == tier.Value);
+  var t = tier == null ? OrganizationTier.DefaultTier() : OrganizationTier.FirstOrDefault(x => x.Id == tier.Value);
   var q = queue == null ? null : Queue.FirstOrDefault(x => x.Id == queue.Value);
   var p = PolicyMatching(priority, t, q, channel, "", kind, vip);
   if (p == null) { return "No policy applies — an item like this is promised nothing, and says so."; }

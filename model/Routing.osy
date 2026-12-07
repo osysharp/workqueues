@@ -98,7 +98,7 @@ Principal? Arrive(WorkItem item) { return ArriveAt(item, TierOf(item)); }
 Principal? ArriveAt(WorkItem item, OrganizationTier? tier) {
   var setup = App.Setting<InboxSetup>();
   var named = item.Queue != null;
-  var vip = item.Requester != null && IsVipPerson(item.Requester!);
+  var vip = item.Requester != null && VipMembership.IsVip(item.Requester!);
   RoutingRule? routedBy = null;
   Principal? assignTo = null;
   RoutingRule? assignedBy = null;

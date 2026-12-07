@@ -140,8 +140,8 @@ worked the way its own kit decides. The test app's `kits/proposals` is a complet
 // app.osy
 use Osysharp.Identity@0;
 use Osysharp.Organizations@0;
-use Osysharp.Organizations.ServicePlans@0;   // customers' tiers, account teams, VIPs — read, never written
-use Osysharp.Presence@0;   // the "moved first" sentence; seats on an item
+use Osysharp.Organizations.ServicePlans@1;   // customers' tiers, account teams, VIPs — read, never written
+use Osysharp.Presence@1;   // the "moved first" sentence; seats on an item
 use Osysharp.Observability;
 use Osysharp.WorkQueues@1;
 use Osysharp.Workflow;

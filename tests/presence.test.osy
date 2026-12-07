@@ -15,7 +15,7 @@ void item_presence_is_staff_only_and_carries_seats_not_words() {
   runas (Olivia) { Assert.Denied(() => RecordPresence.For(id).Listen()); }
   runas (Rahul) {
     RecordPresence.For(id).Listen();
-    SeatActivity(id, "replying");
+    RecordSeat.Announce(id, "replying");
   }
   runas (Ines) {
     RecordPresence.For(id).Listen();
@@ -29,11 +29,11 @@ void item_presence_is_staff_only_and_carries_seats_not_words() {
 void a_colleague_on_an_item_is_named_on_its_head() {
   var id = Guid.Empty;
   runas (Lena) { id = Ask("VPN drops every hour").Id; }
-  runas (Rahul) { RecordPresence.For(id).Listen(); SeatActivity(id, "replying"); }
+  runas (Rahul) { RecordPresence.For(id).Listen(); RecordSeat.Announce(id, "replying"); }
   runas (Ines) {
     RecordPresence.For(id).Listen();
     var me = PersonNamed("Ines");
     // The line the item's head draws (`ItemSeats` → `RecordSeats`): colleagues only, never yourself.
-    Assert.Equal("Rahul is replying", WhoIsHere(Colleagues(RecordPresence.For(id).Here, me.Id)));
+    Assert.Equal("Rahul is replying", RecordSeat.WhoIsHere(RecordSeat.Colleagues(RecordPresence.For(id).Here, me.Id)));
   }
 }

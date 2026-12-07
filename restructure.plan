@@ -1,0 +1,1603 @@
+# restructure.plan — Osysharp.WorkQueues
+# Written by `osy restructure --plan`. It changes no source: review it in a diff, then choose
+#   a home: add `pin <Name> -> <Type>` under "pins";
+#   a name: edit the third column of its line in the rename list;
+#   a class or an actor stays a type where it is: add `keep <Name>` under "pins";
+#   a narrower member: add `private <Name>` or `internal <Name>` under "pins" (the tool never narrows by itself).
+# Run `osy restructure --plan` again: it keeps your lines and checks each one.
+# `osy restructure --apply` moves exactly the rows below, and refuses a plan the code no longer gives.
+#
+# folder: the whole package
+# 399 declarations: 203 given a home (117 as instance members, 3 beside their type), 23 tied, 59 with no home, 114 stay.
+# names: 1 renamed, 27 need a name, 172 keep theirs.
+
+## dependents — 43 projects use the package: read for what they name, rewritten by --apply, checked and tested with it
+../../Apps/harbour                      app
+../../admin                             app
+../../demo/settings-area                app
+../agents-human-requests                package
+../agents-human-requests/tests          app
+../agents-management                    package
+../agents-management/tests              app
+../assignments-allocations/tests        app
+../assignments-work-queues              package
+../assignments-work-queues/tests        app
+../human-requests                       package
+../human-requests-processes             package
+../human-requests-processes/tests       app
+../human-requests/tests                 app
+../privacy                              package
+../privacy-agents-human-requests        package
+../privacy-agents-human-requests/tests  app
+../privacy-agents/tests                 app
+../privacy-assignments/tests            app
+../privacy-class-bookings/tests         app
+../privacy-conversations/tests          app
+../privacy-guardianship/tests           app
+../privacy-human-requests               package
+../privacy-human-requests/tests         app
+../privacy-incident-reports/tests       app
+../privacy-knowledge-base/tests         app
+../privacy-llm/tests                    app
+../privacy-mail-receiving/tests         app
+../privacy-memberships/tests            app
+../privacy-notifications/tests          app
+../privacy-offer-sales/tests            app
+../privacy-prepaid-credits/tests        app
+../privacy-qualifications/tests         app
+../privacy-satisfaction-surveys/tests   app
+../privacy-shift-scheduling/tests       app
+../privacy-sms/tests                    app
+../privacy-user-accounts/tests          app
+../privacy-work-repositories/tests      app
+../privacy/tests                        app
+../work-queues-notifications            package
+../work-queues-notifications/tests      app
+../work-queues-reports                  package
+../work-queues-reports/tests            app
+
+## docs — 18 pages read, 70 osy samples: rewritten by --apply through the same map; a part of a sample that does not parse is left as it is
+../../Docs/reference/agent/assignment-requests.md
+../../Docs/reference/agent/guide-approvals.md
+../../Docs/reference/agent/guide-work-end-to-end.md
+../../Docs/reference/agent/human-requests.md
+../../Docs/reference/agent/management.md
+../../Docs/reference/agent/privacy.md
+../../Docs/reference/agent/requests.md
+../../Docs/reference/security/declared-personal-data.md
+../../Docs/reference/security/inbox-kit.md
+../../Docs/reference/security/legal-holds.md
+../../Docs/reference/security/privacy-kit.md
+../../Docs/reference/ui/inbox-kit.md
+../../Docs/reference/ui/routing.md
+../../Docs/reference/workflow/inbox-kit.md
+../../Docs/reference/workflow/inbox-notifications-kit.md
+../../Docs/reference/workflow/lifecycle-from-a-kit.md
+../../Docs/reference/workflow/process-requests.md
+README.md
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/assignment-requests.md:38
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/human-requests.md:42
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/human-requests.md:48
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/human-requests.md:64
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/human-requests.md:69
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/human-requests.md:74
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:29
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:41
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:43
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:55
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/management.md:62
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/privacy.md:37
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/privacy.md:43
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/privacy.md:47
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/privacy.md:51
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/privacy.md:59
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/requests.md:46
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/requests.md:49
+# left untouched, does not parse as Osy#: ../../Docs/reference/agent/requests.md:60
+# left untouched, does not parse as Osy#: ../../Docs/reference/security/declared-personal-data.md:37
+# left untouched, does not parse as Osy#: ../../Docs/reference/security/declared-personal-data.md:39
+# left untouched, does not parse as Osy#: ../../Docs/reference/security/declared-personal-data.md:42
+# left untouched, does not parse as Osy#: ../../Docs/reference/security/legal-holds.md:34
+# left untouched, does not parse as Osy#: ../../Docs/reference/security/legal-holds.md:41
+# left untouched, does not parse as Osy#: ../../Docs/reference/security/legal-holds.md:44
+# left untouched, does not parse as Osy#: ../../Docs/reference/security/privacy-kit.md:38
+# left untouched, does not parse as Osy#: ../../Docs/reference/security/privacy-kit.md:51
+# left untouched, does not parse as Osy#: ../../Docs/reference/security/privacy-kit.md:57
+# left untouched, does not parse as Osy#: ../../Docs/reference/security/privacy-kit.md:70
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/inbox-kit.md:43
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/inbox-kit.md:183
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/routing.md:30
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/routing.md:513
+# left untouched, does not parse as Osy#: ../../Docs/reference/workflow/inbox-kit.md:65
+# left untouched, does not parse as Osy#: ../../Docs/reference/workflow/inbox-kit.md:72
+# left untouched, does not parse as Osy#: ../../Docs/reference/workflow/inbox-kit.md:79
+# left untouched, does not parse as Osy#: ../../Docs/reference/workflow/inbox-kit.md:86
+# left untouched, does not parse as Osy#: ../../Docs/reference/workflow/inbox-kit.md:89
+# left untouched, does not parse as Osy#: ../../Docs/reference/workflow/inbox-kit.md:92
+# left untouched, does not parse as Osy#: ../../Docs/reference/workflow/inbox-notifications-kit.md:39
+# left untouched, does not parse as Osy#: ../../Docs/reference/workflow/process-requests.md:24
+# left untouched, does not parse as Osy#: ../../Docs/reference/workflow/process-requests.md:27
+# left untouched, does not parse as Osy#: ../../Docs/reference/workflow/process-requests.md:48
+# left untouched, does not parse as Osy#: ../../Docs/reference/workflow/process-requests.md:54
+# left untouched, does not parse as Osy#: README.md:140
+
+## prose that may name a moved declaration — bare words, not rewritten: read each, and rewrite the ones that mean it
+# ../../Apps/harbour/locales/ar.Osysharp.Accounts.osy:1129: SetMyPresence
+# ../../Apps/harbour/locales/ar.Osysharp.Composer.osy:477: TargetFor
+# ../../Apps/harbour/locales/ar.Osysharp.Composer.osy:478: TargetFor
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1130: NameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1134: NameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:1250: NameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:231: NameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:235: NameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:499: NameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:536: PrioritisedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:537: ToldHolderWords
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:538: ToldLeadsWords
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:917: NameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:921: NameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Conversations.osy:925: NameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1343: OverdueWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1344: OverdueWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1346: OverdueWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1349: PooledWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1350: PooledWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1352: PooledWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1354: PooledWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1356: PooledWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1359: PrioritisedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1360: PrioritisedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1362: PrioritisedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1364: PrioritisedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1366: PrioritisedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1552: RuleWhen
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1619: RuleWhen
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1620: RuleWhen
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1621: RuleWhen
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1623: RuleWhen
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1625: RuleWhen
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1627: RuleWhen
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1629: RuleWhen
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1631: RuleWhen
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1633: RuleWhen
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1636: SetMyPresence
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1637: SetMyPresence
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1742: SkippedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1743: SkippedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1745: SkippedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1747: SkippedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1748: SkippedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1749: WithdrawnWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1750: ToldHolderWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1761: Spoken
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:178: CancelledWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:179: CancelledWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1812: ConditionsOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:181: CancelledWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1891: Spoken
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1892: Spoken
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1894: Spoken
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1896: Spoken
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1898: Spoken
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:189: ClockFigure
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1900: Spoken
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:1902: Spoken
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:190: ClockFigure
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:191: ClockFigure
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:193: ClockFigure
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:194: ClockFigure
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:196: ClockFigure
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:198: ClockFigure
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:201: ClockWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:202: ClockWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:203: Spoken
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:204: ClockWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:206: ClockWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:207: ClockWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:209: ClockWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:210: ClockWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:212: ClockWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:2136: ToldHolderWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:2137: ToldHolderWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:2139: ToldHolderWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:213: ClockWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:2142: ToldLeadsWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:2143: ToldLeadsWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:2145: ToldLeadsWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:215: ClockWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:216: Spoken
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:217: ClockWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:2188: UnlinkWork
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:2189: UnlinkWork
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:2192: UnlinkWork
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:2196: UnlinkedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:2197: UnlinkedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:2199: UnlinkedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:219: ClockWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:220: Spoken
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:221: ClockWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:2226: WithdrawnWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:2227: WithdrawnWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:2229: WithdrawnWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:2231: WithdrawnWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:2232: WithdrawnWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:224: ConditionsOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:225: ConditionsOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:226: ConditionsOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:228: ConditionsOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:229: ConditionsOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:230: RuleWhen
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:232: ConditionsOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:234: ConditionsOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:237: DueWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:238: DueWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:240: DueWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:25: ArrivedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:26: ArrivedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:28: ArrivedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:299: HoldFor
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:300: HoldFor
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:303: HoldFor
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:304: NameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:306: MoveTo
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:30: ArrivedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:311: Spoken
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:31: ArrivedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:33: ArrivedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:35: ArrivedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:447: LevelUp
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:448: LevelUp
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:451: LevelUp
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:455: LevelUp
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:460: Link
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:461: Link
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:464: Link
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:465: NameOfItem
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:468: Link
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:472: Link
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:473: NameOfItem
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:476: Link
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:477: NameOfItem
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:480: Link
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:481: NameOfItem
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:484: Link
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:485: NameOfItem
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:495: LinkWork
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:496: LinkWork
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:500: LinkedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:501: LinkedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:503: LinkedWords
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:516: MoveTo
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:517: MoveTo
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:521: MoveTo
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:582: NameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:583: NameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:584: NameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:69: Countdown
+# ../../Apps/harbour/locales/ar.Osysharp.Inbox.osy:78: Countdown
+# ../../Apps/harbour/locales/ar.Osysharp.Notifications.osy:105: NameOf
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:48: NameOf
+# ../../Apps/harbour/locales/ar.Osysharp.People.osy:52: NameOf
+# ../../Apps/harbour/locales/ar.Osysharp.Ui.osy:22: Spoken
+# ../../Apps/harbour/locales/ar.osy:1154: MoveTo
+# ../../Apps/harbour/locales/ar.osy:1155: MoveTo
+# ../../Apps/harbour/locales/ar.osy:1158: MoveTo
+# ../../Apps/harbour/locales/ar.osy:520: LinkKind
+# ../../Apps/harbour/locales/ar.osy:523: LinkKind
+# ../../Apps/harbour/locales/ar.osy:526: LinkKind
+# ../../Apps/harbour/locales/ar.osy:529: LinkKind
+# ../../Apps/harbour/locales/ar.osy:532: LinkKind
+# ../../Apps/harbour/locales/ar.osy:535: LinkKind
+# ../../Apps/harbour/locales/ar.osy:538: LinkKind
+# ../../Apps/harbour/locales/ar.osy:541: LinkKind
+# ../../Apps/harbour/locales/ar.osy:544: LinkKind
+# ../../Apps/harbour/locales/ar.osy:547: LinkKind
+# ../../Apps/harbour/locales/sv.Osysharp.Accounts.osy:1129: SetMyPresence
+# ../../Apps/harbour/locales/sv.Osysharp.Composer.osy:477: TargetFor
+# ../../Apps/harbour/locales/sv.Osysharp.Composer.osy:478: TargetFor
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1130: NameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1134: NameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:1250: NameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:231: NameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:235: NameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:499: NameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:536: PrioritisedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:537: ToldHolderWords
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:538: ToldLeadsWords
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:917: NameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:921: NameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Conversations.osy:925: NameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1343: OverdueWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1344: OverdueWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1346: OverdueWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1349: PooledWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1350: PooledWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1352: PooledWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1354: PooledWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1356: PooledWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1359: PrioritisedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1360: PrioritisedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1362: PrioritisedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1364: PrioritisedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1366: PrioritisedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1552: RuleWhen
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1619: RuleWhen
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1620: RuleWhen
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1621: RuleWhen
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1623: RuleWhen
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1625: RuleWhen
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1627: RuleWhen
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1629: RuleWhen
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1631: RuleWhen
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1633: RuleWhen
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1636: SetMyPresence
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1637: SetMyPresence
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1742: SkippedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1743: SkippedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1745: SkippedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1747: SkippedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1748: SkippedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1749: WithdrawnWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1750: ToldHolderWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1761: Spoken
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:178: CancelledWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:179: CancelledWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1812: ConditionsOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:181: CancelledWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1891: Spoken
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1892: Spoken
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1894: Spoken
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1896: Spoken
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1898: Spoken
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:189: ClockFigure
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1900: Spoken
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:1902: Spoken
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:190: ClockFigure
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:191: ClockFigure
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:193: ClockFigure
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:194: ClockFigure
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:196: ClockFigure
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:198: ClockFigure
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:201: ClockWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:202: ClockWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:203: Spoken
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:204: ClockWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:206: ClockWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:207: ClockWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:209: ClockWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:210: ClockWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:212: ClockWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:2136: ToldHolderWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:2137: ToldHolderWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:2139: ToldHolderWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:213: ClockWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:2142: ToldLeadsWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:2143: ToldLeadsWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:2145: ToldLeadsWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:215: ClockWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:216: Spoken
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:217: ClockWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:2188: UnlinkWork
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:2189: UnlinkWork
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:2192: UnlinkWork
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:2196: UnlinkedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:2197: UnlinkedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:2199: UnlinkedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:219: ClockWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:220: Spoken
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:221: ClockWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:2226: WithdrawnWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:2227: WithdrawnWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:2229: WithdrawnWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:2231: WithdrawnWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:2232: WithdrawnWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:224: ConditionsOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:225: ConditionsOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:226: ConditionsOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:228: ConditionsOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:229: ConditionsOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:230: RuleWhen
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:232: ConditionsOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:234: ConditionsOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:237: DueWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:238: DueWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:240: DueWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:25: ArrivedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:26: ArrivedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:28: ArrivedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:299: HoldFor
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:300: HoldFor
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:303: HoldFor
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:304: NameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:306: MoveTo
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:30: ArrivedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:311: Spoken
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:31: ArrivedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:33: ArrivedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:35: ArrivedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:447: LevelUp
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:448: LevelUp
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:451: LevelUp
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:455: LevelUp
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:460: Link
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:461: Link
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:464: Link
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:465: NameOfItem
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:468: Link
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:472: Link
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:473: NameOfItem
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:476: Link
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:477: NameOfItem
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:480: Link
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:481: NameOfItem
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:484: Link
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:485: NameOfItem
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:495: LinkWork
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:496: LinkWork
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:500: LinkedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:501: LinkedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:503: LinkedWords
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:516: MoveTo
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:517: MoveTo
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:521: MoveTo
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:582: NameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:583: NameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:584: NameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:69: Countdown
+# ../../Apps/harbour/locales/sv.Osysharp.Inbox.osy:78: Countdown
+# ../../Apps/harbour/locales/sv.Osysharp.Notifications.osy:105: NameOf
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:48: NameOf
+# ../../Apps/harbour/locales/sv.Osysharp.People.osy:52: NameOf
+# ../../Apps/harbour/locales/sv.Osysharp.Ui.osy:16: Spoken
+# ../../Apps/harbour/locales/sv.osy:1154: MoveTo
+# ../../Apps/harbour/locales/sv.osy:1155: MoveTo
+# ../../Apps/harbour/locales/sv.osy:1158: MoveTo
+# ../../Apps/harbour/locales/sv.osy:520: LinkKind
+# ../../Apps/harbour/locales/sv.osy:523: LinkKind
+# ../../Apps/harbour/locales/sv.osy:526: LinkKind
+# ../../Apps/harbour/locales/sv.osy:529: LinkKind
+# ../../Apps/harbour/locales/sv.osy:532: LinkKind
+# ../../Apps/harbour/locales/sv.osy:535: LinkKind
+# ../../Apps/harbour/locales/sv.osy:538: LinkKind
+# ../../Apps/harbour/locales/sv.osy:541: LinkKind
+# ../../Apps/harbour/locales/sv.osy:544: LinkKind
+# ../../Apps/harbour/locales/sv.osy:547: LinkKind
+# ../../Apps/harbour/model/Look/DeskFrame.osy:128: Words
+# ../../Apps/harbour/model/Look/DeskKeys.osy:15: Link
+# ../../Apps/harbour/model/Problems/PlatformProblem.osy:147: Raised
+# ../../Apps/harbour/model/Tickets/SupportTicket.osy:48: Raised
+# ../../Apps/harbour/model/Tickets/SupportTicket.osy:64: Raised
+# ../../Apps/harbour/model/Tickets/Ticket.Incidents.osy:47: Link
+# ../../Apps/harbour/model/Tickets/TicketActions.osy:92: Give
+# ../../Docs/reference/agent/guide-approvals.md:282: Give
+# ../../Docs/reference/agent/management.md:13: Hand
+# ../../Docs/reference/agent/management.md:95: Hand
+# ../../Docs/reference/agent/requests.md:12: Hand
+# ../../Docs/reference/ui/inbox-kit.md:16: Eligible
+# ../../Docs/reference/workflow/inbox-kit.md:136: Clocks
+# ../../Docs/reference/workflow/inbox-kit.md:14: CancelWork
+# ../../Docs/reference/workflow/inbox-kit.md:14: CloseWork
+# ../../Docs/reference/workflow/inbox-kit.md:14: Prioritise
+# ../../Docs/reference/workflow/inbox-kit.md:14: ReopenWork
+# ../../Docs/reference/workflow/inbox-kit.md:14: RequesterWrote
+# ../../Docs/reference/workflow/inbox-kit.md:14: Responded
+# ../../Docs/reference/workflow/inbox-kit.md:14: ResumeWork
+# ../../Docs/reference/workflow/inbox-kit.md:14: WaitOn
+# ../../Docs/reference/workflow/inbox-kit.md:14: WorkDone
+# ../../Docs/reference/workflow/inbox-kit.md:15: HandWorkTo
+# ../../Docs/reference/workflow/inbox-kit.md:15: MoveMany
+# ../../Docs/reference/workflow/inbox-kit.md:15: MoveWork
+# ../../Docs/reference/workflow/inbox-kit.md:15: ReleaseWork
+# ../../Docs/reference/workflow/inbox-kit.md:15: TakeMany
+# ../../Docs/reference/workflow/inbox-kit.md:15: TakeWork
+# ../../Docs/reference/workflow/inbox-kit.md:17: Counts
+# ../../Docs/reference/workflow/inbox-kit.md:17: InboxCounts
+# ../../Docs/reference/workflow/inbox-kit.md:17: Rows
+# ../../Docs/reference/workflow/inbox-kit.md:17: RowsIn
+# ../../Docs/reference/workflow/inbox-kit.md:17: RowsOf
+# ../../Docs/reference/workflow/inbox-kit.md:21: IsInboxEvent
+# ../../Docs/reference/workflow/inbox-kit.md:223: Away
+# ../../Docs/reference/workflow/inbox-kit.md:24: LoadOf
+# ../../Docs/reference/workflow/inbox-kit.md:27: AcceptOffer
+# ../../Docs/reference/workflow/inbox-kit.md:27: DeclineOffer
+# ../../Docs/reference/workflow/inbox-kit.md:27: MyAccounts
+# ../../Docs/reference/workflow/inbox-kit.md:28: GoAway
+# ../../Docs/reference/workflow/inbox-kit.md:28: MarkAway
+# ../../Docs/reference/workflow/inbox-kit.md:29: OnDuty
+# ../../Docs/reference/workflow/inbox-kit.md:30: EscalateWork
+# ../../Docs/reference/workflow/inbox-kit.md:31: MoveTo
+# ../../Docs/reference/workflow/inbox-kit.md:33: Link
+# ../../Docs/reference/workflow/inbox-kit.md:33: LinkKind
+# ../../Docs/reference/workflow/inbox-kit.md:33: LinkWork
+# ../../Docs/reference/workflow/inbox-kit.md:33: LinkedFrom
+# ../../Docs/reference/workflow/inbox-kit.md:33: Unlink
+# ../../Docs/reference/workflow/inbox-kit.md:33: UnlinkWork
+# ../../Docs/reference/workflow/inbox-kit.md:34: FindWork
+# ../../Docs/reference/workflow/inbox-kit.md:34: ItemLinksOf
+# ../../Docs/reference/workflow/inbox-kit.md:34: LinkedTo
+# ../../admin/model/cloud/app-deletion.osy:104: Raised
+# ../../admin/model/cloud/app-deletion.osy:108: Raised
+# ../../admin/model/cloud/backup-archive-expiry.osy:120: Hand
+# ../../admin/model/cloud/backup-archive-expiry.osy:135: Hand
+# ../../admin/model/cloud/backup-transfers.osy:109: Raised
+# ../../admin/model/cloud/backup-transfers.osy:233: Hand
+# ../../admin/model/cloud/backups.osy:93: Rows
+# ../../admin/model/cloud/beta-signup.osy:511: Withdraw
+# ../../admin/model/cloud/billing.osy:438: Withdraw
+# ../../admin/model/cloud/billing.osy:460: Give
+# ../../admin/model/cloud/environment-drops.osy:419: Hand
+# ../../admin/model/cloud/environment-restore-rows.osy:27: Rows
+# ../../admin/model/cloud/metering.osy:203: Rows
+# ../../admin/model/cloud/org-deletion.osy:89: Raised
+# ../../admin/model/cloud/org-deletion.osy:93: Raised
+# ../../admin/model/infra/agent-runner.osy:410: Withdraw
+# ../../admin/model/infra/alert-causes.osy:135: Raised
+# ../../admin/model/infra/alert-causes.osy:241: Left
+# ../../admin/model/infra/alerts.osy:108: Raised
+# ../../admin/model/infra/alerts.osy:1258: Raised
+# ../../admin/model/infra/alerts.osy:1335: Raised
+# ../../admin/model/infra/alerts.osy:138: Raised
+# ../../admin/model/infra/alerts.osy:1832: Left
+# ../../admin/model/infra/alerts.osy:269: Raised
+# ../../admin/model/infra/alerts.osy:34: Raised
+# ../../admin/model/infra/alerts.osy:420: Raised
+# ../../admin/model/infra/alerts.osy:430: Raised
+# ../../admin/model/infra/alerts.osy:523: Raised
+# ../../admin/model/infra/alerts.osy:52: Raised
+# ../../admin/model/infra/alerts.osy:535: Raised
+# ../../admin/model/infra/alerts.osy:579: Raised
+# ../../admin/model/infra/alerts.osy:59: Raised
+# ../../admin/model/infra/alerts.osy:64: Raised
+# ../../admin/model/infra/alerts.osy:68: Raised
+# ../../admin/model/infra/alerts.osy:697: Raised
+# ../../admin/model/infra/alerts.osy:709: Raised
+# ../../admin/model/infra/alerts.osy:750: Raised
+# ../../admin/model/infra/alerts.osy:793: Raised
+# ../../admin/model/infra/app-costs.osy:288: Rows
+# ../../admin/model/infra/app-slow-queries.osy:343: Rows
+# ../../admin/model/infra/app-usage.osy:2012: Rows
+# ../../admin/model/infra/app-usage.osy:2014: Rows
+# ../../admin/model/infra/app-usage.osy:263: Rows
+# ../../admin/model/infra/app-usage.osy:265: Rows
+# ../../admin/model/infra/break-glass.osy:145: Raised
+# ../../admin/model/infra/break-glass.osy:246: Raised
+# ../../admin/model/infra/control-plane.osy:166: Words
+# ../../admin/model/infra/control-plane.osy:376: Raised
+# ../../admin/model/infra/custom-domains.osy:291: HandOver
+# ../../admin/model/infra/data-zones.osy:338: Choose
+# ../../admin/model/infra/dedicated-teardown.osy:365: Raised
+# ../../admin/model/infra/dedicated-teardown.osy:368: Raised
+# ../../admin/model/infra/dedicated-teardown.osy:371: Raised
+# ../../admin/model/infra/environment-restart.osy:26: Rows
+# ../../admin/model/infra/given-up-tasks.osy:266: Left
+# ../../admin/model/infra/given-up-tasks.osy:746: Raised
+# ../../admin/model/infra/managed-zone-provisioning.osy:232: Raised
+# ../../admin/model/infra/managed-zone-provisioning.osy:236: Raised
+# ../../admin/model/infra/managed-zone-provisioning.osy:239: Raised
+# ../../admin/model/infra/managed-zone-provisioning.osy:242: Raised
+# ../../admin/model/infra/managed-zone-provisioning.osy:678: Give
+# ../../admin/model/infra/meter-grid.osy:133: Rows
+# ../../admin/model/infra/meter-grid.osy:314: Rows
+# ../../admin/model/infra/operator.osy:532: Withdraw
+# ../../admin/model/infra/plans.osy:1806: Rows
+# ../../admin/model/infra/policy-outcomes.osy:320: Summed
+# ../../admin/model/infra/policy-outcomes.osy:508: Summed
+# ../../admin/model/infra/pools.osy:469: Give
+# ../../admin/model/infra/preview-access.osy:18: Rows
+# ../../admin/model/infra/preview-check.osy:49: Rows
+# ../../admin/model/infra/preview-follow.osy:23: Rows
+# ../../admin/model/infra/provider-outages.osy:50: Counts
+# ../../admin/model/infra/release-capabilities.osy:97: Give
+# ../../admin/model/infra/release-carried-packages.osy:211: Give
+# ../../admin/model/infra/release-rings.osy:626: Withdraw
+# ../../admin/model/infra/size-classes.osy:17: Rows
+# ../../admin/model/infra/toolchain-report.osy:168: Left
+# ../../admin/model/infra/traffic.osy:167: Raised
+# ../../admin/model/infra/upgrades.osy:1319: Raised
+# ../../admin/model/infra/upgrades.osy:1321: Raised
+# ../../admin/model/infra/upgrades.osy:1324: Raised
+# ../../admin/model/infra/upgrades.osy:1331: Raised
+# ../../admin/model/infra/zone-agent-keys.osy:38: Rows
+# ../../admin/model/infra/zone-health-detail.osy:396: Left
+# ../../admin/model/infra/zone-health-judging.osy:515: Raised
+# ../../admin/model/infra/zone-installer.osy:136: Give
+# ../../admin/model/infra/zone-resize.osy:711: Give
+# ../../admin/model/infra/zone-resize.osy:853: Raised
+# ../../admin/model/infra/zone-resize.osy:855: Raised
+# ../../admin/model/infra/zone-resize.osy:857: Raised
+# ../../admin/model/infra/zone-resize.osy:859: Raised
+# ../../admin/model/org-policy-settings.osy:265: Left
+# ../../admin/model/pages/infra-apps.osy:136: Need
+# ../../admin/model/pages/infra-managed-zones.osy:14: Rows
+# ../../admin/model/pages/org-environments.osy:153: AtRisk
+# ../../admin/model/source-control.osy:140: Link
+# ../../admin/model/telemetry.osy:211: Counts
+# ../../admin/tests/custom-domains.test.osy:1711: Rows
+# ../../admin/tests/dedicated-sweeps.test.osy:68: Give
+# ../../admin/tests/dedicated-teardown.test.osy:80: Give
+# ../../admin/tests/environment-backup.test.osy:3347: Rows
+# ../../admin/tests/environment-backup.test.osy:3699: Rows
+# ../../admin/tests/environment-backup.test.osy:3968: Rows
+# ../../admin/tests/environment-restore-ui.test.osy:152: Rows
+# ../../admin/tests/grace-ui.test.osy:237: AtRisk
+# ../../admin/tests/hf1d-direct-calls.test.osy:46: Rows
+# ../../admin/tests/notifications.test.osy:485: Give
+# ../../admin/tests/org-billing-roles.test.osy:855: Rows
+# ../../admin/tests/org-billing-roles.test.osy:880: Rows
+# ../../admin/tests/org-billing-roles.test.osy:937: Rows
+# ../../admin/tests/org-billing-roles.test.osy:968: Rows
+# ../../admin/tests/org-billing-roles.test.osy:996: Rows
+# ../../admin/tests/org-policy-exceptions.test.osy:597: Rows
+# ../../admin/tests/platform-status.test.osy:44: Raised
+# ../../admin/tests/release-candidates.test.osy:373: Rows
+# ../../admin/tests/zone-dns-tunnel.test.osy:485: Left
+# ../../demo/settings-area/tests/lists.test.osy:358: Choose
+# ../agents-human-requests/model/AgentDesk.osy:15: Hand
+# ../agents-human-requests/tests/approval.test.osy:472: Left
+# ../agents-human-requests/tests/model/app.osy:267: Hand
+# ../agents-management/model/Work.osy:44: Words
+# ../agents-management/model/Work.osy:48: Words
+# ../agents-management/model/Work.osy:50: Words
+# ../agents-management/model/ui/Screens.osy:260: Summed
+# ../human-requests-processes/tests/model/setup.osy:14: Left
+# ../human-requests/tests/model/app.osy:69: Counts
+# ../privacy-agents-human-requests/tests/model/app.osy:67: Hand
+# ../privacy-agents/tests/model/app.osy:82: Give
+# ../privacy-assignments/tests/requests.test.osy:69: Words
+# ../privacy-notifications/tests/model/app.osy:49: Give
+# ../privacy/model/Requests.osy:128: Counts
+# ../privacy/model/Self.osy:143: Counts
+# ../privacy/model/Self.osy:489: Counts
+# README.md:169: WaitOn
+# README.md:74: Away
+# model/Desk.osy:267: Hand
+# model/Desk.osy:26: Away
+# model/Events.osy:87: Raised
+# model/Handling.osy:286: Responded
+# model/Holding.osy:103: Give
+# model/Holding.osy:106: Hand
+# model/Holding.osy:269: Left
+# model/Links.osy:15: LinkKind
+# model/Links.osy:88: Link
+# model/Offers.osy:219: Offer
+# model/Offers.osy:65: Raised
+# model/People.osy:16: Give
+# model/People.osy:20: Away
+# model/Queues.osy:29: Rows
+# model/Routing.osy:173: Give
+# model/Routing.osy:35: Words
+# model/Routing.osy:49: Give
+# model/Setup.osy:37: Responded
+# model/Setup.osy:81: Offer
+# model/Skills.osy:20: Rows
+# model/Sla.osy:423: Met
+# model/ui/People.osy:23: Away
+# package.osy:6: Responded
+# package.osy:7: RequesterWrote
+# package.osy:8: ResumeWork
+# package.osy:8: WaitOn
+# package.osy:9: CancelWork
+# package.osy:9: CloseWork
+# package.osy:9: ReopenWork
+# package.osy:9: WorkDone
+# tests/sla.test.osy:3: RequesterWrote
+# tests/sla.test.osy:3: Responded
+# tests/sla.test.osy:3: ResumeWork
+# tests/sla.test.osy:3: WaitOn
+# tests/sla.test.osy:3: WorkDone
+
+## homes — name, kind, home, as; why; how many references name it
+AbsoluteAtRiskIn        function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+AbsoluteDueIn           function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+AcceptOffer             function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+AcceptOnResponse        function  -> WorkItem            instance (item)     # first parameter · 2 references in 1 file
+AccountRow              class     -> WorkItem            nested class        # its users · 5 references in 2 files
+AccountTally            class     -> WorkItem            nested class        # its users · 1 reference in 1 file
+AddressWork             function  -> WorkItem            instance (item)     # first parameter · 2 references in 2 files
+AllLinkWords            function  -> WorkItem            static              # returns its type · 2 references in 2 files
+AppFiltered             function  -> InboxView           instance (view)     # first parameter · 1 reference in 1 file
+AppFilteredBy           function  -> InboxView           static              # names it most · 2 references in 2 files
+Arrive                  function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+ArriveAt                function  -> WorkItem            instance (item)     # first parameter · 2 references in 2 files
+ArrivedWords            function  -> ItemArrived         static              # names it most · 1 reference in 1 file
+AtRisk                  function  -> WorkItem            instance (item)     # first parameter · no references
+AtRiskIn                function  -> WorkItem            instance (item)     # first parameter · 2 references in 1 file
+Away                    function  -> Absence             static              # returns its type · 2 references in 1 file
+AwayUntil               function  -> WorkItem            static              # its users · 1 reference in 1 file
+BackFrom                function  -> Absence             instance (absence)  # first parameter · 1 reference in 1 file
+Breached                function  -> WorkItem            instance (item)     # first parameter · 4 references in 1 file
+BuiltInNamed            function  -> InboxView           static              # its users · 6 references in 4 files
+BulkResult              class     -> WorkItem            nested class        # its users · 13 references in 2 files
+CancelWork              function  -> WorkItem            instance (item)     # first parameter · 4 references in 3 files
+CancelledWords          function  -> ItemCancelled       static              # names it most · 1 reference in 1 file
+Candidate               class     -> WorkItem            nested class        # its users · 6 references in 2 files
+CandidatesAt            function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+CapacityIn              function  -> Queue               instance (queue)    # first parameter · 2 references in 1 file
+Choose                  function  -> WorkItem            instance (item)     # first parameter · 3 references in 3 files
+ClockFigure             function  -> SlaClock            instance (c)        # first parameter · 1 reference in 1 file
+ClockWords              function  -> SlaClock            instance (c)        # first parameter · 1 reference in 1 file
+Clocks                  function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+CloseWork               function  -> WorkItem            instance (item)     # first parameter · 6 references in 4 files
+ConditionsOf            function  -> SlaPolicy           instance (p)        # first parameter · 5 references in 4 files
+Countdown               function  -> SlaClock            static              # its users · 7 references in 3 files
+Counts                  function  -> Queue               static              # returns its type · 13 references in 4 files
+CoverIfOffHours         function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+CoverOf                 function  -> WorkItem            static              # its users · 1 reference in 1 file
+CoverOfAvailability     function  -> Availability        static              # names it most · 1 reference in 1 file
+DeclineOffer            function  -> WorkItem            instance (item)     # first parameter · 2 references in 1 file
+Distribute              function  -> WorkItem            instance (item)     # first parameter · 8 references in 5 files
+DueOf                   function  -> WorkItem            instance (item)     # first parameter · 5 references in 1 file
+DueWords                function  -> DueMoved            static              # names it most · 1 reference in 1 file
+Earlier                 function  -> WorkItem            static              # its users · 1 reference in 1 file
+Eligible                function  -> WorkItem            instance (item)     # first parameter · 2 references in 2 files
+EndClock                function  -> WorkItem            instance (item)     # first parameter · no references
+EndClockIn              function  -> WorkItem            instance (item)     # first parameter · 6 references in 2 files
+EndTheWork              function  -> WorkItem            instance (item)     # first parameter · 2 references in 1 file
+EscalateAll             function  -> WorkItem            static              # returns its type · 1 reference in 1 file
+EscalateWork            function  -> WorkItem            instance (item)     # first parameter · 6 references in 4 files
+Escalations             function  -> WorkItem            instance (item)     # first parameter · 2 references in 1 file
+FallToTheQueue          function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+FilterOf                function  -> InboxView           static              # returns its type · 1 reference in 1 file
+FindWork                function  -> WorkItem            static              # returns its type · 1 reference in 1 file
+ForgetWorkItem          function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+Give                    function  -> WorkItem            instance (item)     # first parameter · 2 references in 2 files
+GivenToAddressee        function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+GoAway                  function  -> Absence             static              # returns its type · 10 references in 5 files
+Hand                    function  -> WorkItem            instance (item)     # first parameter · 2 references in 2 files
+HandAllTo               function  -> WorkItem            static              # returns its type · 2 references in 2 files
+HandOver                function  -> Absence             instance (absence)  # first parameter · 1 reference in 1 file
+HandWorkTo              function  -> WorkItem            instance (item)     # first parameter · 20 references in 11 files
+HasPromise              function  -> WorkItem            instance (item)     # first parameter · 4 references in 3 files
+HoldFor                 function  -> WorkItem            instance (item)     # first parameter · 6 references in 2 files
+IdAfter                 function  -> InboxView           static              # its users · 11 references in 4 files
+InQueue                 function  -> Queue               instance (queue)    # first parameter · no references
+InSaved                 function  -> InboxView           instance (v)        # first parameter · no references
+InboxCounts             class     -> Queue               nested class        # its users · 4 references in 2 files
+InboxLeads              function  -> WorkItem            instance (item)     # first parameter · 4 references in 3 files
+IsAbsolute              function  -> WorkItem            instance (item)     # first parameter · 6 references in 1 file
+IsInboxEvent            function  -> ItemArrived         static              # names it most · 2 references in 2 files
+IsWaiting               function  -> WorkItem            instance (item)     # first parameter · 3 references in 1 file
+IsWaitingOrAnswered     function  -> WorkItem            instance (item)     # first parameter · 2 references in 1 file
+ItemClock               class     -> WorkItem            nested class        # its users · 3 references in 1 file
+ItemLink                class     -> WorkLink            nested class        # its users · 4 references in 1 file
+ItemLinksOf             function  -> WorkLink            static              # returns its type · 16 references in 2 files
+ItemOpening             class     -> WorkItem            nested class        # its users · 13 references in 5 files
+LanguageSkill           function  -> RoutingSkill        static              # returns its type · 1 reference in 1 file
+LanguageWaitIn          function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+LatestClock             function  -> WorkItem            instance (item)     # first parameter · 2 references in 1 file
+LatestPerMetric         function  -> SlaClock            static              # returns its type · 1 reference in 1 file
+Left                    function  -> WorkItem            instance (item)     # first parameter · 3 references in 2 files
+LeftOf                  function  -> SlaClock            instance (c)        # first parameter · 1 reference in 1 file
+LetGo                   function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+LevelUp                 function  -> WorkItem            instance (item)     # first parameter · 2 references in 2 files
+Link                    function  -> WorkItem            instance (from)     # first parameter · 49 references in 37 files
+LinkChoice              class     -> WorkItem            nested class        # its users · 12 references in 3 files
+LinkKind                class     -> InboxLinks          nested class        # its users · 14 references in 3 files
+LinkKindOf              function  -> InboxLinks          static              # returns its type · 4 references in 1 file
+LinkWork                function  -> WorkItem            static              # names it most · 28 references in 6 files
+LinkedFrom              function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+LinkedTo                function  -> WorkItem            instance (item)     # first parameter · 2 references in 1 file
+LinkedWords             function  -> ItemLinked          static              # names it most · 1 reference in 1 file
+LoadOf                  class     -> WorkItem            nested class        # its users · 7 references in 4 files
+LoadOf                  function  -> WorkItem            static              # names it most · 7 references in 4 files
+LoadsOf                 function  -> WorkItem            static              # names it most · 2 references in 2 files
+MarkAway                function  -> Absence             static              # returns its type · 4 references in 3 files
+MayMoveOthersWork       function  -> WorkItem            static              # its users · 2 references in 1 file
+MemberCap               class     -> WorkItem            nested class        # its users · 2 references in 1 file
+Met                     function  -> WorkItem            instance (item)     # first parameter · 2 references in 1 file
+MetIn                   function  -> WorkItem            instance (item)     # first parameter · 2 references in 2 files
+MetricWord              function  -> WorkItem            static              # its users · 3 references in 1 file
+MetricWords             function  -> WorkItem            static              # its users · 2 references in 1 file
+MoveAll                 function  -> WorkItem            static              # returns its type · 1 reference in 1 file
+MoveDue                 function  -> WorkItem            instance (item)     # first parameter · 4 references in 3 files
+MoveMany                function  -> WorkItem            static              # returns its type · 2 references in 2 files
+MoveTo                  function  -> WorkItem            instance (item)     # first parameter · 5 references in 4 files
+MoveWork                function  -> WorkItem            instance (item)     # first parameter · 9 references in 6 files
+MyAccounts              function  -> WorkItem            static              # returns its type · 3 references in 2 files
+NameOf                  function  -> WorkItem            static              # its users · 11 references in 4 files
+NameOfItem              function  -> WorkItem            instance (item)     # first parameter · 14 references in 1 file
+Need                    function  -> WorkItem            instance (item)     # first parameter · 3 references in 1 file
+NeedsOf                 function  -> WorkItem            instance (item)     # first parameter · 2 references in 1 file
+NextStep                function  -> WorkItem            instance (item)     # first parameter · 15 references in 5 files
+OffHoursCheckIn         function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+Offer                   function  -> WorkItem            instance (item)     # first parameter · 2 references in 2 files
+OfferLapsed             function  -> RoutingOffer        instance (offer)    # first parameter · 1 reference in 1 file
+OfferOn                 function  -> WorkItem            instance (item)     # first parameter · 4 references in 2 files
+OnDuty                  function  -> WorkItem            static              # its users · 7 references in 3 files
+OnDutyBy                function  -> Availability        static              # names it most · 3 references in 2 files
+OpenClock               function  -> WorkItem            instance (item)     # first parameter · 6 references in 1 file
+OpenItem                function  -> WorkItem            instance (item)     # first parameter · 2 references in 2 files
+OverdueWords            function  -> PickupOverdue       static              # names it most · 1 reference in 1 file
+PauseClock              function  -> WorkItem            instance (item)     # first parameter · 5 references in 1 file
+PhasesOf                function  -> InboxView           static              # its users · 11 references in 1 file
+PickupDue               function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+PickupIn                function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+PolicyAt                function  -> WorkItem            instance (item)     # first parameter · 2 references in 1 file
+PolicyFor               function  -> WorkItem            instance (item)     # first parameter · no references
+PolicyMatching          function  -> SlaPolicy           static              # returns its type · 3 references in 2 files
+Pooled                  function  -> WorkItem            instance (item)     # first parameter · 2 references in 1 file
+PooledWords             function  -> ItemPooled          static              # names it most · 1 reference in 1 file
+Prioritise              function  -> WorkItem            instance (item)     # first parameter · 6 references in 5 files
+PrioritiseAll           function  -> WorkItem            static              # returns its type · 1 reference in 1 file
+PrioritisedWords        function  -> PriorityChanged     static              # names it most · 1 reference in 1 file
+QueueCount              class     -> Queue               nested class        # its users · 3 references in 1 file
+QueueNamed              function  -> Queue               static              # returns its type · 6 references in 4 files
+Raised                  function  -> WorkItem            static              # its users · 1 reference in 1 file
+Reassess                function  -> WorkItem            instance (item)     # first parameter · 5 references in 1 file
+ReassessOver            function  -> WorkItem            instance (item)     # first parameter · 5 references in 1 file
+RefuseIfMovedFirst      function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+ReleaseWork             function  -> WorkItem            instance (item)     # first parameter · 6 references in 4 files
+ReopenClock             function  -> WorkItem            instance (item)     # first parameter · 2 references in 1 file
+ReopenWork              function  -> WorkItem            instance (item)     # first parameter · 2 references in 2 files
+RequesterWrote          function  -> WorkItem            instance (item)     # first parameter · 10 references in 3 files
+Responded               function  -> WorkItem            instance (item)     # first parameter · 34 references in 10 files
+ResumeWork              function  -> WorkItem            instance (item)     # first parameter · 3 references in 2 files
+RetimeAbsolute          function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+RouteOn                 function  -> WorkItem            instance (item)     # first parameter · 3 references in 2 files
+RoutesByAccount         function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+RowOf                   function  -> WorkItem            instance (w)        # first parameter · 1 reference in 1 file
+Rows                    function  -> WorkItem            static              # names it most · 26 references in 8 files
+RowsIn                  function  -> Queue               instance (queue)    # first parameter · 2 references in 1 file
+RowsOf                  function  -> InboxView           instance (view)     # first parameter · 7 references in 2 files
+RuleMatches             function  -> RoutingRule         instance (rule)     # first parameter · 1 reference in 1 file
+RuleWhen                function  -> RoutingRule         instance (r)        # first parameter · 1 reference in 1 file
+RunClock                function  -> WorkItem            instance (item)     # first parameter · 3 references in 2 files
+RunClocks               function  -> WorkItem            instance (item)     # first parameter · 3 references in 2 files
+RunningClocks           function  -> WorkItem            instance (item)     # first parameter · 5 references in 2 files
+SaidSteps               function  -> Handover            static              # names it most · 2 references in 1 file
+SetMyPresence           function  -> Availability        static              # names it most · 1 reference in 1 file
+SettleOffer             function  -> WorkItem            instance (item)     # first parameter · 3 references in 2 files
+SkillNeed               class     -> RoutingSkill        nested class        # names it most · 2 references in 1 file
+SkippedWords            function  -> RoutingSkipped      static              # its users · 1 reference in 1 file
+SlugOf                  function  -> InboxView           static              # its users · 2 references in 2 files
+Spoken                  function  -> SlaClock            static              # its users · 8 references in 2 files
+StepAt                  function  -> WorkItem            static              # its users · 1 reference in 1 file
+StepOf                  function  -> Handover            instance (a)        # first parameter · 17 references in 6 files
+StopClock               function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+StopClockIn             function  -> WorkItem            instance (item)     # first parameter · 3 references in 1 file
+Summed                  function  -> Queue               static              # returns its type · 2 references in 2 files
+TakeAll                 function  -> WorkItem            static              # returns its type · 1 reference in 1 file
+TakeMany                function  -> WorkItem            static              # returns its type · 2 references in 2 files
+TakePolicy              function  -> WorkItem            instance (item)     # first parameter · 7 references in 3 files
+TakePolicyAt            function  -> WorkItem            instance (item)     # first parameter · 2 references in 2 files
+TakeWork                function  -> WorkItem            instance (item)     # first parameter · 74 references in 27 files
+Tally                   class     -> Queue               nested class        # its users · 5 references in 3 files
+TargetFor               function  -> WorkItem            instance (item)     # first parameter · 6 references in 2 files
+TargetIn                function  -> SlaTarget           static              # names it most · 4 references in 1 file
+TargetOf                function  -> SlaPolicy           instance (policy)   # first parameter · no references
+TierOf                  function  -> WorkItem            instance (item)     # first parameter · 5 references in 4 files
+TillEnd                 function  -> Absence             instance (a)        # first parameter · 1 reference in 1 file
+TillStart               function  -> Absence             instance (a)        # first parameter · 1 reference in 1 file
+ToldHolderWords         function  -> PromiseToldToHolder static              # names it most · 1 reference in 1 file
+ToldLeadsWords          function  -> PromiseToldToLeads  static              # names it most · 1 reference in 1 file
+TrailLines              function  -> WorkItem            instance (item)     # first parameter · 3 references in 2 files
+TrailOf                 function  -> WorkItem            instance (item)     # first parameter · 35 references in 10 files
+TrailWords              function  -> Handover            static              # names it most · 2 references in 2 files
+Unlink                  function  -> WorkLink            instance (link)     # first parameter · 1 reference in 1 file
+UnlinkWork              function  -> WorkLink            static              # names it most · 5 references in 3 files
+UnlinkedWords           function  -> ItemUnlinked        static              # names it most · 1 reference in 1 file
+ViewFilter              class     -> InboxView           nested class        # its users · 13 references in 1 file
+ViewsOf                 function  -> InboxView           static              # returns its type · no references
+WaitOn                  function  -> WorkItem            instance (item)     # first parameter · 13 references in 7 files
+WhenItReached           function  -> WorkItem            instance (item)     # first parameter · 2 references in 1 file
+WhyNot                  function  -> WorkItem            static              # its users · 1 reference in 1 file
+WhyNotNow               function  -> WorkItem            instance (item)     # first parameter · 1 reference in 1 file
+Withdraw                function  -> WorkItem            instance (item)     # first parameter · 2 references in 2 files
+WithdrawnWords          function  -> OfferWithdrawn      static              # names it most · 1 reference in 1 file
+Words                   function  -> WorkItem            static              # its users · 9 references in 4 files
+WorkDone                function  -> WorkItem            instance (item)     # first parameter · 13 references in 9 files
+WorkPick                class     -> WorkItem            nested class        # its users · 4 references in 2 files
+
+## beside — a workflow stays its own type, in its tracked entity's file
+AbsenceFlow             workflow  -> Absence             # it tracks Absence; a workflow stays its own type
+OfferFlow               workflow  -> RoutingOffer        # it tracks RoutingOffer; a workflow stays its own type
+WorkHandling            workflow  -> WorkItem            # it tracks WorkItem; a workflow stays its own type
+
+## files — each goes to a file of its own, named after it, beside the one it leaves (the layout: a file is about one thing)
+PersonTally             class     -> model/PersonTally.osy   # from model/Desk.osy
+TeamRow                 class     -> model/TeamRow.osy       # from model/Desk.osy
+TeamRows                function  -> model/TeamRows.osy      # from model/Desk.osy
+MyStanding              class     -> model/MyStanding.osy    # from model/Desk.osy
+MyPresence              function  -> model/MyPresence.osy    # from model/Desk.osy
+BulkSentence            function  -> model/BulkSentence.osy  # from model/Desk.osy
+Unavailability          enum      -> model/Unavailability.osy # from model/Events.osy
+InboxStep               class     -> model/InboxStep.osy     # from model/Events.osy
+ItemArrived             class     -> model/ItemArrived.osy   # from model/Events.osy
+ItemQueued              class     -> model/ItemQueued.osy    # from model/Events.osy
+ItemRouted              class     -> model/ItemRouted.osy    # from model/Events.osy
+HolderChanged           class     -> model/HolderChanged.osy # from model/Events.osy
+ItemMoved               class     -> model/ItemMoved.osy     # from model/Events.osy
+ItemEscalated           class     -> model/ItemEscalated.osy # from model/Events.osy
+ItemOffered             class     -> model/ItemOffered.osy   # from model/Events.osy
+OfferFellThrough        class     -> model/OfferFellThrough.osy # from model/Events.osy
+OfferWithdrawn          class     -> model/OfferWithdrawn.osy # from model/Events.osy
+RoutingSkipped          class     -> model/RoutingSkipped.osy # from model/Events.osy
+ItemPooled              class     -> model/ItemPooled.osy    # from model/Events.osy
+PickupOverdue           class     -> model/PickupOverdue.osy # from model/Events.osy
+PriorityChanged         class     -> model/PriorityChanged.osy # from model/Events.osy
+DueMoved                class     -> model/DueMoved.osy      # from model/Events.osy
+ItemCancelled           class     -> model/ItemCancelled.osy # from model/Events.osy
+ItemReopened            class     -> model/ItemReopened.osy  # from model/Events.osy
+PromiseAtRisk           class     -> model/PromiseAtRisk.osy # from model/Events.osy
+PromiseBreached         class     -> model/PromiseBreached.osy # from model/Events.osy
+PromiseMet              class     -> model/PromiseMet.osy    # from model/Events.osy
+PromiseToldToHolder     class     -> model/PromiseToldToHolder.osy # from model/Events.osy
+PromiseToldToLeads      class     -> model/PromiseToldToLeads.osy # from model/Events.osy
+ItemLinked              class     -> model/ItemLinked.osy    # from model/Events.osy
+ItemUnlinked            class     -> model/ItemUnlinked.osy  # from model/Events.osy
+InboxTime               function  -> model/InboxTime.osy     # from model/Events.osy
+InboxNotice             function  -> model/InboxNotice.osy   # from model/Events.osy
+NameAt                  function  -> model/NameAt.osy        # from model/Events.osy
+StepWord                function  -> model/StepWord.osy      # from model/Events.osy
+When                    function  -> model/When.osy          # from model/Events.osy
+MomentWords             function  -> model/MomentWords.osy   # from model/Events.osy
+Unavailable             function  -> model/Unavailable.osy   # from model/Events.osy
+PromiseWords            function  -> model/PromiseWords.osy  # from model/Events.osy
+OfferedNotice           function  -> model/OfferedNotice.osy # from model/Events.osy
+HandedNotice            function  -> model/HandedNotice.osy  # from model/Events.osy
+PromiseNotice           function  -> model/PromiseNotice.osy # from model/Events.osy
+InboxStepWords          function  -> model/InboxStepWords.osy # from model/Events.osy
+TrailLine               class     -> model/TrailLine.osy     # from model/Events.osy
+TrailTextFor            function  -> model/TrailTextFor.osy  # from model/Events.osy
+Label                   function  -> model/Label.osy         # from model/Handling.osy
+HandoverReason          enum      -> model/HandoverReason.osy # from model/Holding.osy
+Handover                entity    -> model/Handover.osy      # from model/Holding.osy
+SlaState                enum      -> model/SlaState.osy      # from model/Items.osy
+WorkItem                entity    -> model/WorkItem.osy      # from model/Items.osy
+InboxLinks              class     -> model/InboxLinks.osy    # from model/Links.osy
+WorkLink                entity    -> model/WorkLink.osy      # from model/Links.osy
+LinkWords               function  -> model/LinkWords.osy     # from model/Links.osy
+WordsOf                 function  -> model/WordsOf.osy       # from model/Links.osy
+ActOf                   function  -> model/ActOf.osy         # from model/Links.osy
+ChosenByPeople          function  -> model/ChosenByPeople.osy # from model/Links.osy
+OfferState              enum      -> model/OfferState.osy    # from model/Offers.osy
+RoutingOffer            entity    -> model/RoutingOffer.osy  # from model/Offers.osy
+IndexOf                 function  -> model/IndexOf.osy       # from model/Offers.osy
+OfferFlow               workflow  -> model/RoutingOffer.osy  # from model/Offers.osy
+Presence                enum      -> model/Presence.osy      # from model/People.osy
+Availability            entity    -> model/Availability.osy  # from model/People.osy
+AbsenceState            enum      -> model/AbsenceState.osy  # from model/People.osy
+Absence                 entity    -> model/Absence.osy       # from model/People.osy
+ComeBack                function  -> model/ComeBack.osy      # from model/People.osy
+MarkBack                function  -> model/MarkBack.osy      # from model/People.osy
+Back                    function  -> model/Back.osy          # from model/People.osy
+ActsFor                 policy    -> model/ActsFor.osy       # from model/People.osy
+AbsenceFlow             workflow  -> model/Absence.osy       # from model/People.osy
+AwayRule                enum      -> model/AwayRule.osy      # from model/Queues.osy
+Distribution            enum      -> model/Distribution.osy  # from model/Queues.osy
+Queue                   entity    -> model/Queue.osy         # from model/Queues.osy
+QueueMember             entity    -> model/QueueMember.osy   # from model/Queues.osy
+MayHold                 policy    -> model/MayHold.osy       # from model/Queues.osy
+RoutingRule             entity    -> model/RoutingRule.osy   # from model/Routing.osy
+Loads                   function  -> model/Loads.osy         # from model/Routing.osy
+Refill                  function  -> model/Refill.osy        # from model/Routing.osy
+WorksInbox              policy    -> model/WorksInbox.osy    # from model/Setup.osy
+LeadsInbox              policy    -> model/LeadsInbox.osy    # from model/Setup.osy
+AdministersInbox        policy    -> model/AdministersInbox.osy # from model/Setup.osy
+WorkPriority            enum      -> model/WorkPriority.osy  # from model/Setup.osy
+WaitFor                 enum      -> model/WaitFor.osy       # from model/Setup.osy
+SlaMetric               enum      -> model/SlaMetric.osy     # from model/Setup.osy
+InboxSetup              class     -> model/InboxSetup.osy    # from model/Setup.osy
+InboxRouting            class     -> model/InboxRouting.osy  # from model/Setup.osy
+InboxViews              class     -> model/InboxViews.osy    # from model/Setup.osy
+InboxWords              class     -> model/InboxWords.osy    # from model/Setup.osy
+SkillKind               enum      -> model/SkillKind.osy     # from model/Skills.osy
+RoutingSkill            entity    -> model/RoutingSkill.osy  # from model/Skills.osy
+HeldSkill               entity    -> model/HeldSkill.osy     # from model/Skills.osy
+NeededSkill             entity    -> model/NeededSkill.osy   # from model/Skills.osy
+PrimaryTag              function  -> model/PrimaryTag.osy    # from model/Skills.osy
+SlaPolicy               entity    -> model/SlaPolicy.osy     # from model/Sla.osy
+SlaTarget               entity    -> model/SlaTarget.osy     # from model/Sla.osy
+SlaMoment               enum      -> model/SlaMoment.osy     # from model/Sla.osy
+SlaAction               enum      -> model/SlaAction.osy     # from model/Sla.osy
+SlaEscalation           entity    -> model/SlaEscalation.osy # from model/Sla.osy
+ClockOutcome            enum      -> model/ClockOutcome.osy  # from model/Sla.osy
+SlaClock                entity    -> model/SlaClock.osy      # from model/Sla.osy
+WhichPolicy             function  -> model/WhichPolicy.osy   # from model/Sla.osy
+BudgetWords             function  -> model/BudgetWords.osy   # from model/Sla.osy
+Capital                 function  -> model/Capital.osy       # from model/Sla.osy
+BuiltInView             enum      -> model/BuiltInView.osy   # from model/Views.osy
+Holder                  enum      -> model/Holder.osy        # from model/Views.osy
+InboxView               entity    -> model/InboxView.osy     # from model/Views.osy
+WorkRow                 class     -> model/WorkRow.osy       # from model/Views.osy
+Working                 function  -> model/Working.osy       # from model/Views.osy
+Waiting                 function  -> model/Waiting.osy       # from model/Views.osy
+OfferEnd                class     -> model/OfferEnd.osy      # from model/Views.osy
+MissedAt                class     -> model/MissedAt.osy      # from model/Views.osy
+Project                 function  -> model/Project.osy       # from model/Views.osy
+NamedRef                class     -> model/NamedRef.osy      # from model/Views.osy
+MetricOf                function  -> model/MetricOf.osy      # from model/Views.osy
+AssignControl           component -> model/ui/AssignControl.osy # from model/ui/Item.osy
+CandidateRow            component -> model/ui/CandidateRow.osy # from model/ui/Item.osy
+LoadMeter               component -> model/ui/LoadMeter.osy  # from model/ui/Item.osy
+StandingWords           function  -> model/ui/StandingWords.osy # from model/ui/Item.osy
+WordFor                 function  -> model/ui/WordFor.osy    # from model/ui/Item.osy
+ItemClocks              component -> model/ui/ItemClocks.osy # from model/ui/Item.osy
+ClockChip               component -> model/ui/ClockChip.osy  # from model/ui/Item.osy
+WhyHere                 component -> model/ui/WhyHere.osy    # from model/ui/Item.osy
+TrailStep               component -> model/ui/TrailStep.osy  # from model/ui/Item.osy
+ItemSeats               component -> model/ui/ItemSeats.osy  # from model/ui/Item.osy
+WorkItemHead            component -> model/ui/WorkItemHead.osy # from model/ui/Item.osy
+HeadFact                component -> model/ui/HeadFact.osy   # from model/ui/Item.osy
+ItemLinks               component -> model/ui/ItemLinks.osy  # from model/ui/Links.osy
+LinkLine                component -> model/ui/LinkLine.osy   # from model/ui/Links.osy
+IsFinished              function  -> model/ui/IsFinished.osy # from model/ui/Links.osy
+WorkSort                enum      -> model/ui/WorkSort.osy   # from model/ui/List.osy
+InView                  function  -> model/ui/InView.osy     # from model/ui/List.osy
+Ordered                 function  -> model/ui/Ordered.osy    # from model/ui/List.osy
+DueRank                 function  -> model/ui/DueRank.osy    # from model/ui/List.osy
+Searched                function  -> model/ui/Searched.osy   # from model/ui/List.osy
+EmptyLine               function  -> model/ui/EmptyLine.osy  # from model/ui/List.osy
+LineMark                enum      -> model/ui/LineMark.osy   # from model/ui/List.osy
+WorkLine                component -> model/ui/WorkLine.osy   # from model/ui/List.osy
+WorkWindow              function  -> model/ui/WorkWindow.osy # from model/ui/List.osy
+OwingPhases             function  -> model/ui/OwingPhases.osy # from model/ui/List.osy
+JustArrived             function  -> model/ui/JustArrived.osy # from model/ui/List.osy
+ViewKey                 class     -> model/ui/ViewKey.osy    # from model/ui/List.osy
+OneOf                   function  -> model/ui/OneOf.osy      # from model/ui/List.osy
+MarkOf                  function  -> model/ui/MarkOf.osy     # from model/ui/List.osy
+WhoFor                  function  -> model/ui/WhoFor.osy     # from model/ui/List.osy
+PickMark                component -> model/ui/PickMark.osy   # from model/ui/List.osy
+BulkMenu                class     -> model/ui/BulkMenu.osy   # from model/ui/List.osy
+BulkChoice              class     -> model/ui/BulkChoice.osy # from model/ui/List.osy
+WorkList                component -> model/ui/WorkList.osy   # from model/ui/List.osy
+WorkListView            component -> model/ui/WorkListView.osy # from model/ui/List.osy
+LampLook                class     -> model/ui/LampLook.osy   # from model/ui/Marks.osy
+Owes                    function  -> model/ui/Owes.osy       # from model/ui/Marks.osy
+Paused                  function  -> model/ui/Paused.osy     # from model/ui/Marks.osy
+LampFor                 function  -> model/ui/LampFor.osy    # from model/ui/Marks.osy
+DueTone                 function  -> model/ui/DueTone.osy    # from model/ui/Marks.osy
+Ago                     function  -> model/ui/Ago.osy        # from model/ui/Marks.osy
+PriorityTone            function  -> model/ui/PriorityTone.osy # from model/ui/Marks.osy
+InitialsOf              function  -> model/ui/InitialsOf.osy # from model/ui/Marks.osy
+WorkLamp                component -> model/ui/WorkLamp.osy   # from model/ui/Marks.osy
+SlaChip                 component -> model/ui/SlaChip.osy    # from model/ui/Marks.osy
+HolderMark              component -> model/ui/HolderMark.osy # from model/ui/Marks.osy
+FirstName               function  -> model/ui/FirstName.osy  # from model/ui/Marks.osy
+InboxPanes              component -> model/ui/InboxPanes.osy # from model/ui/Panes.osy
+ViewSummary             class     -> model/ui/ViewSummary.osy # from model/ui/Panes.osy
+SummaryOf               function  -> model/ui/SummaryOf.osy  # from model/ui/Panes.osy
+SummaryLine             function  -> model/ui/SummaryLine.osy # from model/ui/Panes.osy
+InboxOverview           component -> model/ui/InboxOverview.osy # from model/ui/Panes.osy
+OverviewFigure          component -> model/ui/OverviewFigure.osy # from model/ui/Panes.osy
+KeyLine                 component -> model/ui/KeyLine.osy    # from model/ui/Panes.osy
+StandingLamp            function  -> model/ui/StandingLamp.osy # from model/ui/People.osy
+StandingWord            function  -> model/ui/StandingWord.osy # from model/ui/People.osy
+MyStatus                component -> model/ui/MyStatus.osy   # from model/ui/People.osy
+TeamLoad                component -> model/ui/TeamLoad.osy   # from model/ui/People.osy
+StandingMark            component -> model/ui/StandingMark.osy # from model/ui/People.osy
+MyAccountsPanel         component -> model/ui/MyAccountsPanel.osy # from model/ui/People.osy
+AccountFigure           component -> model/ui/AccountFigure.osy # from model/ui/People.osy
+InboxNav                function  -> model/ui/InboxNav.osy   # from model/ui/Rail.osy
+InboxShell              component -> model/ui/InboxShell.osy # from model/ui/Rail.osy
+InboxSettingsSections   class     -> model/ui/InboxSettingsSections.osy # from model/ui/Settings.osy
+QueuesSettings          component -> model/ui/QueuesSettings.osy # from model/ui/Settings.osy
+RoutingSettings         component -> model/ui/RoutingSettings.osy # from model/ui/Settings.osy
+SkillsSettings          component -> model/ui/SkillsSettings.osy # from model/ui/Settings.osy
+ViewSettings            component -> model/ui/ViewSettings.osy # from model/ui/Settings.osy
+SlaSettings             component -> model/ui/SlaSettings.osy # from model/ui/Settings.osy
+HoursSettings           component -> model/ui/HoursSettings.osy # from model/ui/Settings.osy
+MinutesOf               function  -> model/ui/MinutesOf.osy  # from model/ui/Settings.osy
+HoursOf                 function  -> model/ui/HoursOf.osy    # from model/ui/Settings.osy
+QueueSettings           component -> model/ui/QueueSettings.osy # from model/ui/Settings.osy
+SlaPolicySettings       component -> model/ui/SlaPolicySettings.osy # from model/ui/Settings.osy
+ClockFrom               function  -> model/ui/ClockFrom.osy  # from model/ui/Settings.osy
+ClockText               function  -> model/ui/ClockText.osy  # from model/ui/Settings.osy
+BusinessHoursSettings   component -> model/ui/BusinessHoursSettings.osy # from model/ui/Settings.osy
+RoutingRuleSettings     component -> model/ui/RoutingRuleSettings.osy # from model/ui/Settings.osy
+SkillSettings           component -> model/ui/SkillSettings.osy # from model/ui/Settings.osy
+SharedViewSettings      component -> model/ui/SharedViewSettings.osy # from model/ui/Settings.osy
+WorkItemDetail          component -> model/ui/WorkItemDetail.osy # from model/ui/Slots.osy
+WorkBulkAction          component -> model/ui/WorkBulkAction.osy # from model/ui/Slots.osy
+WorkItemView            component -> model/ui/WorkItemView.osy # from model/ui/Slots.osy
+
+## stays
+Absence                 entity    # a type of its own
+AbsenceState            enum      # an enum keeps its name and place (it may type a stored field)
+AccountFigure           component # a type of its own
+AdministersInbox        policy    # a virtual or supplied policy is answered by its top-level name; it stays (design §2.3)
+AssignControl           component # a type of its own
+Availability            entity    # a type of its own
+AwayRule                enum      # an enum keeps its name and place (it may type a stored field)
+BuiltInView             enum      # an enum keeps its name and place (it may type a stored field)
+BusinessHoursSettings   component # a type of its own
+CandidateRow            component # a type of its own
+ClockChip               component # a type of its own
+ClockOutcome            enum      # an enum keeps its name and place (it may type a stored field)
+Distribution            enum      # an enum keeps its name and place (it may type a stored field)
+DueMoved                class     # a class with behaviour stays its own type
+Escalation              entity    # a type of its own
+Handling                enum      # an enum keeps its name and place (it may type a stored field)
+Handover                entity    # a type of its own
+HandoverReason          enum      # an enum keeps its name and place (it may type a stored field)
+HeadFact                component # a type of its own
+HeldSkill               entity    # a type of its own
+Holder                  enum      # an enum keeps its name and place (it may type a stored field)
+HolderChanged           class     # a class with behaviour stays its own type
+HolderMark              component # a type of its own
+HoursSettings           component # a type of its own
+InboxLinks              class     # a class with behaviour stays its own type
+InboxOverview           component # a type of its own
+InboxPanes              component # a type of its own
+InboxRouting            class     # a class with behaviour stays its own type
+InboxSettingsSections   class     # a class with behaviour stays its own type
+InboxSetup              class     # its full name is a stored key — `Osysharp.WorkQueues.InboxSetup.<Field>` keys the organization's policy rules and their exceptions — and no migration line renames one
+InboxShell              component # a type of its own
+InboxView               entity    # a type of its own
+InboxViews              class     # a class with behaviour stays its own type
+InboxWords              class     # a class with behaviour stays its own type
+ItemArrived             class     # a class with behaviour stays its own type
+ItemCancelled           class     # a class with behaviour stays its own type
+ItemClocks              component # a type of its own
+ItemEscalated           class     # a class with behaviour stays its own type
+ItemLinked              class     # a class with behaviour stays its own type
+ItemLinks               component # a type of its own
+ItemMoved               class     # a class with behaviour stays its own type
+ItemOffered             class     # a class with behaviour stays its own type
+ItemPooled              class     # a class with behaviour stays its own type
+ItemQueued              class     # a class with behaviour stays its own type
+ItemReopened            class     # a class with behaviour stays its own type
+ItemRouted              class     # a class with behaviour stays its own type
+ItemSeats               component # a type of its own
+ItemUnlinked            class     # a class with behaviour stays its own type
+KeyLine                 component # a type of its own
+LeadsInbox              policy    # a virtual or supplied policy is answered by its top-level name; it stays (design §2.3)
+LineMark                enum      # an enum keeps its name and place (it may type a stored field)
+LinkLine                component # a type of its own
+LoadMeter               component # a type of its own
+MyAccountsPanel         component # a type of its own
+MyStatus                component # a type of its own
+NeededSkill             entity    # a type of its own
+OfferFellThrough        class     # a class with behaviour stays its own type
+OfferState              enum      # an enum keeps its name and place (it may type a stored field)
+OfferWithdrawn          class     # a class with behaviour stays its own type
+OverviewFigure          component # a type of its own
+PickMark                component # a type of its own
+PickupOverdue           class     # a class with behaviour stays its own type
+Presence                enum      # an enum keeps its name and place (it may type a stored field)
+PriorityChanged         class     # a class with behaviour stays its own type
+PromiseAtRisk           class     # a class with behaviour stays its own type
+PromiseBreached         class     # a class with behaviour stays its own type
+PromiseMet              class     # a class with behaviour stays its own type
+PromiseToldToHolder     class     # a class with behaviour stays its own type
+PromiseToldToLeads      class     # a class with behaviour stays its own type
+Queue                   entity    # a type of its own
+QueueMember             entity    # a type of its own
+QueueSettings           component # a type of its own
+QueuesSettings          component # a type of its own
+RoutingOffer            entity    # a type of its own
+RoutingRule             entity    # a type of its own
+RoutingRuleSettings     component # a type of its own
+RoutingSettings         component # a type of its own
+RoutingSkill            entity    # a type of its own
+RoutingSkipped          class     # a class with behaviour stays its own type
+SharedViewSettings      component # a type of its own
+SkillKind               enum      # an enum keeps its name and place (it may type a stored field)
+SkillSettings           component # a type of its own
+SkillsSettings          component # a type of its own
+SlaAction               enum      # an enum keeps its name and place (it may type a stored field)
+SlaChip                 component # a type of its own
+SlaClock                entity    # a type of its own
+SlaEscalation           entity    # a type of its own
+SlaMetric               enum      # an enum keeps its name and place (it may type a stored field)
+SlaMoment               enum      # an enum keeps its name and place (it may type a stored field)
+SlaPolicy               entity    # a type of its own
+SlaPolicySettings       component # a type of its own
+SlaSettings             component # a type of its own
+SlaState                enum      # an enum keeps its name and place (it may type a stored field)
+SlaTarget               entity    # a type of its own
+StandingMark            component # a type of its own
+TeamLoad                component # a type of its own
+TrailStep               component # a type of its own
+Unavailability          enum      # an enum keeps its name and place (it may type a stored field)
+ViewSettings            component # a type of its own
+WaitFor                 enum      # an enum keeps its name and place (it may type a stored field)
+WhyHere                 component # a type of its own
+WorkBulkAction          component # a type of its own
+WorkItem                entity    # a type of its own
+WorkItemDetail          component # a type of its own
+WorkItemHead            component # a type of its own
+WorkItemView            component # a type of its own
+WorkLamp                component # a type of its own
+WorkLine                component # a type of its own
+WorkLink                entity    # a type of its own
+WorkList                component # a type of its own
+WorkListView            component # a type of its own
+WorkPriority            enum      # an enum keeps its name and place (it may type a stored field)
+WorkSort                enum      # an enum keeps its name and place (it may type a stored field)
+WorksInbox              policy    # a virtual or supplied policy is answered by its top-level name; it stays (design §2.3)
+
+## ties — nothing is guessed: each stays where it is until you pin it
+ActsFor                 policy    # tie (names it most): Absence 1, Availability 1
+Back                    function  # tie (names it most): Absence 1, Availability 1
+InboxNav                function  # tie (names it most): InboxView 1, Queue 1
+InboxNotice             function  # tie (names it most): HolderChanged 1, ItemOffered 1, PromiseToldToHolder 1, PromiseToldToLeads 1
+InboxStep               class     # tie (its users): Handover 1, HolderChanged 1, ItemEscalated 1, ItemMoved 1, ItemOffered 1, ItemQueued 1, ItemRouted 1, OfferFellThrough 1, RoutingSkipped 1, WorkItem 1
+InboxStepWords          function  # tie (its users): Handover 1, HolderChanged 1, ItemEscalated 1, ItemMoved 1, ItemOffered 1, ItemQueued 1, ItemRouted 1, OfferFellThrough 1, RoutingSkipped 1
+InboxTime               function  # tie (names it most): PromiseAtRisk 1, PromiseBreached 1
+IndexOf                 function  # tie (its users): RoutingOffer 1, WorkItem 1
+LinkWords               function  # tie (its users): ItemLinked 1, ItemUnlinked 1, WorkLink 1
+MayHold                 policy    # tie (names it most): HeldSkill 1, NeededSkill 1, QueueMember 1, WorkItem 1
+MomentWords             function  # tie (its users): PriorityChanged 1, PromiseToldToHolder 1, PromiseToldToLeads 1
+MyPresence              function  # tie (names it most): Absence 1, Availability 1
+NameAt                  function  # tie (its users): Handover 1, WorkItem 1
+PrimaryTag              function  # tie (its users): RoutingRule 1, RoutingSkill 1, WorkItem 1
+Project                 function  # tie (names it most): Queue 1, RoutingOffer 1, SlaClock 1
+PromiseWords            function  # tie (its users): PromiseAtRisk 1, PromiseBreached 1, PromiseMet 1
+Refill                  function  # tie (names it most): QueueMember 2, WorkItem 2
+TeamRows                function  # tie (names it most): Absence 1, Availability 1, QueueMember 1, WorkItem 1
+TrailLine               class     # tie (its users): Handover 1, WorkItem 1
+Waiting                 function  # tie (its users): InboxView 1, Queue 1, WorkItem 1
+WhichPolicy             function  # tie (names it most): Queue 1, SlaTarget 1
+WorkRow                 class     # tie (its users): InboxView 1, Queue 1, WorkItem 1
+Working                 function  # tie (its users): InboxView 1, Queue 1, WorkItem 1
+
+## no home — nothing ties it to one of the folder's types; it stays
+ActOf                   function  # 1 reference in 1 file
+Ago                     function  # 5 references in 3 files
+BudgetWords             function  # 6 references in 2 files
+BulkChoice              class     # 3 references in 2 files
+BulkMenu                class     # 4 references in 3 files
+BulkSentence            function  # 5 references in 1 file
+Capital                 function  # 2 references in 1 file
+ChosenByPeople          function  # 1 reference in 1 file
+ClockFrom               function  # 2 references in 1 file
+ClockText               function  # 4 references in 1 file
+ComeBack                function  # 4 references in 3 files
+DueRank                 function  # 1 reference in 1 file
+DueTone                 function  # 6 references in 3 files
+EmptyLine               function  # 2 references in 2 files
+FirstName               function  # 1 reference in 1 file
+HandedNotice            function  # 1 reference in 1 file
+HoursOf                 function  # 6 references in 2 files
+InView                  function  # 1 reference in 1 file
+InitialsOf              function  # 13 references in 10 files
+IsFinished              function  # 1 reference in 1 file
+JustArrived             function  # 1 reference in 1 file
+Label                   function  # no references
+LampFor                 function  # 6 references in 3 files
+LampLook                class     # 13 references in 3 files
+Loads                   function  # no references
+MarkBack                function  # 1 reference in 1 file
+MarkOf                  function  # 2 references in 1 file
+MetricOf                function  # 1 reference in 1 file
+MinutesOf               function  # 3 references in 1 file
+MissedAt                class     # 2 references in 1 file
+MyStanding              class     # 4 references in 2 files
+NamedRef                class     # 1 reference in 1 file
+OfferEnd                class     # 1 reference in 1 file
+OfferedNotice           function  # 1 reference in 1 file
+OneOf                   function  # no references
+Ordered                 function  # 2 references in 2 files
+Owes                    function  # 7 references in 3 files
+OwingPhases             function  # 1 reference in 1 file
+Paused                  function  # 1 reference in 1 file
+PersonTally             class     # 1 reference in 1 file
+PriorityTone            function  # 3 references in 3 files
+PromiseNotice           function  # 2 references in 1 file
+Searched                function  # no references
+StandingLamp            function  # 2 references in 1 file
+StandingWord            function  # 3 references in 1 file
+StandingWords           function  # 1 reference in 1 file
+StepWord                function  # 1 reference in 1 file
+SummaryLine             function  # 1 reference in 1 file
+SummaryOf               function  # 1 reference in 1 file
+TeamRow                 class     # 5 references in 2 files
+TrailTextFor            function  # 1 reference in 1 file
+Unavailable             function  # 5 references in 1 file
+ViewKey                 class     # 2 references in 1 file
+ViewSummary             class     # 4 references in 1 file
+When                    function  # 1 reference in 1 file
+WhoFor                  function  # 1 reference in 1 file
+WordFor                 function  # 1 reference in 1 file
+WordsOf                 function  # 1 reference in 1 file
+WorkWindow              function  # 4 references in 1 file
+
+## could be instance — its first parameter is its home, but it is published by name, a saga undo calls it, it has overloads, a caller passes null or it is [JudgedFor] a parameter, so it stays static
+
+## could be private — every reference is inside its home; the tool never narrows, a reviewer may (`private <Name>` under "pins")
+AbsoluteAtRiskIn
+AbsoluteDueIn
+AcceptOnResponse
+AppFiltered
+ArriveAt
+ArrivedWords
+AtRiskIn
+Away
+AwayUntil
+BackFrom
+Breached
+CancelledWords
+CandidatesAt
+CoverIfOffHours
+CoverOf
+DueOf
+DueWords
+Earlier
+EndClockIn
+EndTheWork
+Escalations
+FallToTheQueue
+Give
+GivenToAddressee
+HandOver
+HoldFor
+IsAbsolute
+IsWaiting
+IsWaitingOrAnswered
+LanguageWaitIn
+LatestClock
+Left
+LetGo
+LevelUp
+LinkedWords
+LoadsOf
+Met
+MetIn
+MetricWord
+Need
+OffHoursCheckIn
+OfferLapsed
+OfferOn
+OpenClock
+OverdueWords
+PauseClock
+PhasesOf
+PickupDue
+PickupIn
+PolicyAt
+Pooled
+PooledWords
+PrioritisedWords
+Raised
+Reassess
+ReassessOver
+RefuseIfMovedFirst
+ReopenClock
+RetimeAbsolute
+RoutesByAccount
+RunClock
+RunClocks
+RunningClocks
+SettleOffer
+SkippedWords
+StepAt
+StopClock
+StopClockIn
+TakePolicy
+TakePolicyAt
+TargetFor
+TierOf
+TillEnd
+TillStart
+ToldHolderWords
+ToldLeadsWords
+Unlink
+UnlinkedWords
+WhenItReached
+WhyNot
+WhyNotNow
+WithdrawnWords
+
+## internal components — public, and drawn only by the package's own components: --apply writes `internal component` (a public component is the package's surface; draw it from an app, or name it in the package's docs, to keep it public)
+LoadMeter               # drawn only by CandidateRow, TeamLoad
+TrailStep               # drawn only by WhyHere
+LinkLine                # drawn only by ItemLinks
+PickMark                # drawn only by WorkLine, WorkListView
+WorkListView            # drawn only by WorkList
+OverviewFigure          # drawn only by InboxOverview
+StandingMark            # drawn only by TeamLoad
+AccountFigure           # drawn only by MyAccountsPanel
+
+## areas — an area's static partial class, a new home: `class <Class> -> <folder>/`; pin to `<Class>`, or to a part `<Class>.<Part>`
+# suggested — top-level declarations with no home that share a subject; to make one an area, write its line without
+# the `#` and pin its declarations (nothing moves until you do):
+# class Word -> model/Wording/              # BudgetWords, StandingWord, StandingWords, StepWord, WordFor, WordsOf share "Word", and no type fits them
+# class Bulk -> model/Bulking/              # BulkChoice, BulkMenu, BulkSentence share "Bulk", and no type fits them
+# class Lamp -> model/Lamping/              # LampFor, LampLook, StandingLamp share "Lamp", and no type fits them
+# class Notice -> model/Noticing/           # HandedNotice, OfferedNotice, PromiseNotice share "Notice", and no type fits them
+# class Summary -> model/Summarying/        # SummaryLine, SummaryOf, ViewSummary share "Summary", and no type fits them
+
+## pins
+
+## rename list — old name, the tool's proposal, the name it gets. Edit the third column to choose another.
+AbsoluteAtRiskIn        item.AbsoluteAtRiskIn                item.AbsoluteAtRiskIn
+AbsoluteDueIn           item.AbsoluteDueIn                   item.AbsoluteDueIn
+AcceptOffer             item.AcceptOffer                     item.AcceptOffer
+AcceptOnResponse        item.AcceptOnResponse                item.AcceptOnResponse
+AccountRow              WorkItem.AccountRow                  WorkItem.AccountRow
+AccountTally            WorkItem.AccountTally                WorkItem.AccountTally
+AddressWork             item.AddressWork                     item.AddressWork
+AllLinkWords            WorkItem.AllLinkWords                WorkItem.AllLinkWords
+AppFiltered             view.AppFiltered                     view.AppFiltered
+AppFilteredBy           InboxView.AppFilteredBy              InboxView.AppFilteredBy
+Arrive                  item.Arrive                          item.Arrive
+ArriveAt                item.ArriveAt                        item.ArriveAt
+ArrivedWords            ItemArrived.ArrivedWords             ItemArrived.ArrivedWords             # needs a name: one word (candidate `Words`)
+AtRisk                  item.AtRisk                          item.AtRisk
+AtRiskIn                item.AtRiskIn                        item.AtRiskIn
+Away                    Absence.Away                         Absence.Away
+AwayUntil               WorkItem.AwayUntil                   WorkItem.AwayUntil
+BackFrom                absence.BackFrom                     absence.BackFrom
+Breached                item.Breached                        item.Breached
+BuiltInNamed            InboxView.BuiltInNamed               InboxView.BuiltInNamed
+BulkResult              WorkItem.BulkResult                  WorkItem.BulkResult
+CancelWork              item.CancelWork                      item.CancelWork
+CancelledWords          ItemCancelled.CancelledWords         ItemCancelled.CancelledWords         # needs a name: one word (candidate `Words`)
+Candidate               WorkItem.Candidate                   WorkItem.Candidate
+CandidatesAt            item.CandidatesAt                    item.CandidatesAt
+CapacityIn              queue.CapacityIn                     queue.CapacityIn
+Choose                  item.Choose                          item.Choose
+ClockFigure             c.ClockFigure                        c.ClockFigure                        # needs a name: one word (candidate `Figure`)
+ClockWords              c.ClockWords                         c.ClockWords                         # needs a name: one word (candidate `Words`)
+Clocks                  item.Clocks                          item.Clocks
+CloseWork               item.CloseWork                       item.CloseWork
+ConditionsOf            p.ConditionsOf                       p.ConditionsOf
+Countdown               SlaClock.Countdown                   SlaClock.Countdown
+Counts                  Queue.Counts                         Queue.Counts
+CoverIfOffHours         item.CoverIfOffHours                 item.CoverIfOffHours
+CoverOf                 WorkItem.CoverOf                     WorkItem.CoverOf
+CoverOfAvailability     Availability.CoverOf                 Availability.CoverOf
+DeclineOffer            item.DeclineOffer                    item.DeclineOffer
+Distribute              item.Distribute                      item.Distribute
+DueOf                   item.DueOf                           item.DueOf
+DueWords                DueMoved.DueWords                    DueMoved.DueWords                    # needs a name: one word (candidate `Words`)
+Earlier                 WorkItem.Earlier                     WorkItem.Earlier
+Eligible                item.Eligible                        item.Eligible
+EndClock                item.EndClock                        item.EndClock
+EndClockIn              item.EndClockIn                      item.EndClockIn
+EndTheWork              item.EndTheWork                      item.EndTheWork
+EscalateAll             WorkItem.EscalateAll                 WorkItem.EscalateAll
+EscalateWork            item.EscalateWork                    item.EscalateWork
+Escalations             item.Escalations                     item.Escalations
+FallToTheQueue          item.FallToTheQueue                  item.FallToTheQueue
+FilterOf                InboxView.FilterOf                   InboxView.FilterOf
+FindWork                WorkItem.FindWork                    WorkItem.FindWork
+ForgetWorkItem          item.ForgetWorkItem                  item.ForgetWorkItem                  # needs a name: one word (candidate `Forget`)
+Give                    item.Give                            item.Give
+GivenToAddressee        item.GivenToAddressee                item.GivenToAddressee
+GoAway                  Absence.GoAway                       Absence.GoAway
+Hand                    item.Hand                            item.Hand
+HandAllTo               WorkItem.HandAllTo                   WorkItem.HandAllTo
+HandOver                absence.HandOver                     absence.HandOver
+HandWorkTo              item.HandWorkTo                      item.HandWorkTo
+HasPromise              item.HasPromise                      item.HasPromise
+HoldFor                 item.HoldFor                         item.HoldFor
+IdAfter                 InboxView.IdAfter                    InboxView.IdAfter
+InQueue                 queue.InQueue                        queue.InQueue                        # needs a name: a lone preposition (`In`)
+InSaved                 v.InSaved                            v.InSaved
+InboxCounts             Queue.InboxCounts                    Queue.InboxCounts
+InboxLeads              item.InboxLeads                      item.InboxLeads
+IsAbsolute              item.IsAbsolute                      item.IsAbsolute
+IsInboxEvent            ItemArrived.IsInboxEvent             ItemArrived.IsInboxEvent
+IsWaiting               item.IsWaiting                       item.IsWaiting
+IsWaitingOrAnswered     item.IsWaitingOrAnswered             item.IsWaitingOrAnswered
+ItemClock               WorkItem.ItemClock                   WorkItem.ItemClock                   # needs a name: one word (candidate `Clock`)
+ItemLink                WorkLink.ItemLink                    WorkLink.ItemLink
+ItemLinksOf             WorkLink.ItemLinksOf                 WorkLink.ItemLinksOf
+ItemOpening             WorkItem.ItemOpening                 WorkItem.ItemOpening                 # needs a name: one word (candidate `Opening`)
+LanguageSkill           RoutingSkill.LanguageSkill           RoutingSkill.LanguageSkill
+LanguageWaitIn          item.LanguageWaitIn                  item.LanguageWaitIn
+LatestClock             item.LatestClock                     item.LatestClock
+LatestPerMetric         SlaClock.LatestPerMetric             SlaClock.LatestPerMetric
+Left                    item.Left                            item.Left
+LeftOf                  c.LeftOf                             c.LeftOf
+LetGo                   item.LetGo                           item.LetGo
+LevelUp                 item.LevelUp                         item.LevelUp
+Link                    from.Link                            from.Link
+LinkChoice              WorkItem.LinkChoice                  WorkItem.LinkChoice
+LinkKind                InboxLinks.LinkKind                  InboxLinks.LinkKind
+LinkKindOf              InboxLinks.LinkKindOf                InboxLinks.LinkKindOf
+LinkWork                WorkItem.LinkWork                    WorkItem.LinkWork
+LinkedFrom              item.LinkedFrom                      item.LinkedFrom
+LinkedTo                item.LinkedTo                        item.LinkedTo
+LinkedWords             ItemLinked.LinkedWords               ItemLinked.LinkedWords               # needs a name: one word (candidate `Words`)
+LoadOf                  WorkItem.LoadOf                      WorkItem.LoadOf
+LoadOf                  WorkItem.LoadOf                      WorkItem.LoadOf
+LoadsOf                 WorkItem.LoadsOf                     WorkItem.LoadsOf
+MarkAway                Absence.MarkAway                     Absence.MarkAway
+MayMoveOthersWork       WorkItem.MayMoveOthersWork           WorkItem.MayMoveOthersWork
+MemberCap               WorkItem.MemberCap                   WorkItem.MemberCap
+Met                     item.Met                             item.Met
+MetIn                   item.MetIn                           item.MetIn
+MetricWord              WorkItem.MetricWord                  WorkItem.MetricWord
+MetricWords             WorkItem.MetricWords                 WorkItem.MetricWords
+MoveAll                 WorkItem.MoveAll                     WorkItem.MoveAll
+MoveDue                 item.MoveDue                         item.MoveDue
+MoveMany                WorkItem.MoveMany                    WorkItem.MoveMany
+MoveTo                  item.MoveTo                          item.MoveTo
+MoveWork                item.MoveWork                        item.MoveWork
+MyAccounts              WorkItem.MyAccounts                  WorkItem.MyAccounts
+NameOf                  WorkItem.NameOf                      WorkItem.NameOf
+NameOfItem              item.NameOfItem                      item.NameOfItem
+Need                    item.Need                            item.Need
+NeedsOf                 item.NeedsOf                         item.NeedsOf
+NextStep                item.NextStep                        item.NextStep
+OffHoursCheckIn         item.OffHoursCheckIn                 item.OffHoursCheckIn
+Offer                   item.Offer                           item.Offer
+OfferLapsed             offer.OfferLapsed                    offer.OfferLapsed                    # needs a name: one word (candidate `Lapsed`)
+OfferOn                 item.OfferOn                         item.OfferOn
+OnDuty                  WorkItem.OnDuty                      WorkItem.OnDuty
+OnDutyBy                Availability.OnDutyBy                Availability.OnDutyBy
+OpenClock               item.OpenClock                       item.OpenClock
+OpenItem                item.OpenItem                        item.OpenItem
+OverdueWords            PickupOverdue.OverdueWords           PickupOverdue.OverdueWords           # needs a name: one word (candidate `Words`)
+PauseClock              item.PauseClock                      item.PauseClock
+PhasesOf                InboxView.PhasesOf                   InboxView.PhasesOf
+PickupDue               item.PickupDue                       item.PickupDue
+PickupIn                item.PickupIn                        item.PickupIn
+PolicyAt                item.PolicyAt                        item.PolicyAt
+PolicyFor               item.PolicyFor                       item.PolicyFor
+PolicyMatching          SlaPolicy.PolicyMatching             SlaPolicy.PolicyMatching             # needs a name: one word (candidate `Matching`)
+Pooled                  item.Pooled                          item.Pooled
+PooledWords             ItemPooled.PooledWords               ItemPooled.PooledWords               # needs a name: one word (candidate `Words`)
+Prioritise              item.Prioritise                      item.Prioritise
+PrioritiseAll           WorkItem.PrioritiseAll               WorkItem.PrioritiseAll
+PrioritisedWords        PriorityChanged.PrioritisedWords     PriorityChanged.PrioritisedWords
+QueueCount              Queue.QueueCount                     Queue.QueueCount                     # needs a name: a query verb of every entity (`Count`)
+QueueNamed              Queue.QueueNamed                     Queue.QueueNamed                     # needs a name: one word (candidate `Named`)
+Raised                  WorkItem.Raised                      WorkItem.Raised
+Reassess                item.Reassess                        item.Reassess
+ReassessOver            item.ReassessOver                    item.ReassessOver
+RefuseIfMovedFirst      item.RefuseIfMovedFirst              item.RefuseIfMovedFirst
+ReleaseWork             item.ReleaseWork                     item.ReleaseWork
+ReopenClock             item.ReopenClock                     item.ReopenClock
+ReopenWork              item.ReopenWork                      item.ReopenWork
+RequesterWrote          item.RequesterWrote                  item.RequesterWrote
+Responded               item.Responded                       item.Responded
+ResumeWork              item.ResumeWork                      item.ResumeWork
+RetimeAbsolute          item.RetimeAbsolute                  item.RetimeAbsolute
+RouteOn                 item.RouteOn                         item.RouteOn
+RoutesByAccount         item.RoutesByAccount                 item.RoutesByAccount
+RowOf                   w.RowOf                              w.RowOf
+Rows                    WorkItem.Rows                        WorkItem.Rows
+RowsIn                  queue.RowsIn                         queue.RowsIn
+RowsOf                  view.RowsOf                          view.RowsOf
+RuleMatches             rule.RuleMatches                     rule.RuleMatches                     # needs a name: another type's name (`Matches`)
+RuleWhen                r.RuleWhen                           r.RuleWhen                           # needs a name: one word (candidate `When`)
+RunClock                item.RunClock                        item.RunClock
+RunClocks               item.RunClocks                       item.RunClocks
+RunningClocks           item.RunningClocks                   item.RunningClocks
+SaidSteps               Handover.SaidSteps                   Handover.SaidSteps
+SetMyPresence           Availability.SetMyPresence           Availability.SetMyPresence
+SettleOffer             item.SettleOffer                     item.SettleOffer
+SkillNeed               RoutingSkill.SkillNeed               RoutingSkill.SkillNeed               # needs a name: one word (candidate `Need`)
+SkippedWords            RoutingSkipped.SkippedWords          RoutingSkipped.SkippedWords          # needs a name: one word (candidate `Words`)
+SlugOf                  InboxView.SlugOf                     InboxView.SlugOf
+Spoken                  SlaClock.Spoken                      SlaClock.Spoken
+StepAt                  WorkItem.StepAt                      WorkItem.StepAt
+StepOf                  a.StepOf                             a.StepOf
+StopClock               item.StopClock                       item.StopClock
+StopClockIn             item.StopClockIn                     item.StopClockIn
+Summed                  Queue.Summed                         Queue.Summed
+TakeAll                 WorkItem.TakeAll                     WorkItem.TakeAll
+TakeMany                WorkItem.TakeMany                    WorkItem.TakeMany
+TakePolicy              item.TakePolicy                      item.TakePolicy
+TakePolicyAt            item.TakePolicyAt                    item.TakePolicyAt
+TakeWork                item.TakeWork                        item.TakeWork
+Tally                   Queue.Tally                          Queue.Tally
+TargetFor               item.TargetFor                       item.TargetFor
+TargetIn                SlaTarget.TargetIn                   SlaTarget.TargetIn                   # needs a name: a lone preposition (`In`)
+TargetOf                policy.TargetOf                      policy.TargetOf
+TierOf                  item.TierOf                          item.TierOf
+TillEnd                 a.TillEnd                            a.TillEnd
+TillStart               a.TillStart                          a.TillStart
+ToldHolderWords         PromiseToldToHolder.ToldHolderWords  PromiseToldToHolder.ToldHolderWords
+ToldLeadsWords          PromiseToldToLeads.ToldLeadsWords    PromiseToldToLeads.ToldLeadsWords
+TrailLines              item.TrailLines                      item.TrailLines
+TrailOf                 item.TrailOf                         item.TrailOf
+TrailWords              Handover.TrailWords                  Handover.TrailWords
+Unlink                  link.Unlink                          link.Unlink
+UnlinkWork              WorkLink.UnlinkWork                  WorkLink.UnlinkWork
+UnlinkedWords           ItemUnlinked.UnlinkedWords           ItemUnlinked.UnlinkedWords           # needs a name: one word (candidate `Words`)
+ViewFilter              InboxView.ViewFilter                 InboxView.ViewFilter                 # needs a name: one word (candidate `Filter`)
+ViewsOf                 InboxView.ViewsOf                    InboxView.ViewsOf                    # needs a name: a lone preposition (`Of`)
+WaitOn                  item.WaitOn                          item.WaitOn
+WhenItReached           item.WhenItReached                   item.WhenItReached
+WhyNot                  WorkItem.WhyNot                      WorkItem.WhyNot
+WhyNotNow               item.WhyNotNow                       item.WhyNotNow
+Withdraw                item.Withdraw                        item.Withdraw
+WithdrawnWords          OfferWithdrawn.WithdrawnWords        OfferWithdrawn.WithdrawnWords        # needs a name: one word (candidate `Words`)
+Words                   WorkItem.Words                       WorkItem.Words
+WorkDone                item.WorkDone                        item.WorkDone                        # needs a name: one word (candidate `Done`)
+WorkPick                WorkItem.WorkPick                    WorkItem.WorkPick                    # needs a name: one word (candidate `Pick`)

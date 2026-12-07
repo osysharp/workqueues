@@ -187,7 +187,7 @@ void RefuseIfMovedFirst(WorkItem item, Guid? expected) {
   if (expected != null && expected.Value == item.Assignee.Id) { return; }
   var holder = item.Assignee;
   var since = Handover.Where(a => a.Item == item && a.To == holder).OrderByDescending(a => a.At).FirstOrDefault();
-  throw new ValidationException(TookFirst(NameOf(holder), since == null ? DurableClock.UtcNow : since.At, now: DurableClock.UtcNow) + ".");
+  throw new ValidationException(ConflictWords.TookFirst(NameOf(holder), since == null ? DurableClock.UtcNow : since.At, now: DurableClock.UtcNow) + ".");
 }
 
 /// Put `item` on `to`, done `by`.

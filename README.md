@@ -139,7 +139,7 @@ worked the way its own kit decides. The test app's `kits/proposals` is a complet
 ```osy
 // app.osy
 use Osysharp.Identity@0;
-use Osysharp.Organizations@0;
+use Osysharp.Organizations@1;
 use Osysharp.Organizations.ServicePlans@1;   // customers' tiers, account teams, VIPs — read, never written
 use Osysharp.Presence@1;   // the "moved first" sentence; seats on an item
 use Osysharp.Observability;

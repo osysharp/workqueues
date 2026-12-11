@@ -10,21 +10,21 @@
 //
 // ⚑ WHO LEADS IS STILL THE APP'S TO SAY — ONCE, AS A POLICY. Two of the inbox's events are for a queue's leads
 //   (`PickupOverdue`, `PromiseToldToLeads`). This package tells the queue's active members who satisfy the app's
-//   `LeadsInbox` (`InboxLeads`, which asks it of each person with `Security.Authorize`) — or, when none of them does,
+//   `LeadsInbox` (`WorkDesk.InboxLeads`, which asks it of each person with `Security.Authorize`) — or, when none of them does,
 //   everybody who leads in any queue. The app writes nothing for them: `policy LeadsInbox => IsLead;` is all it says,
 //   and it already says it for the inbox.
 //
 // ⚑ NEVER ABOUT AN ITEM THEY MAY NOT READ. Each notification is about the item, and Notifications asks, as it delivers, reads
 //   and mails it, whether the recipient may read that item under their own rules.
 package Osysharp.WorkQueues.Notifications {
-  version     "1.2.0";
-  minPlatform "0.28.0";
+  version     "1.3.0";
+  minPlatform "0.29.3";
   summary     "the inbox's people told in their bell — an item offered to them, work handed to them while its holder is away, a promise at risk or missed on what they hold, and a queue's leads when nobody picks an item up — in their own words and language, and never about an item they may not read; the leads are whoever the app's LeadsInbox policy says.";
-  completes   Osysharp.WorkQueues@1, Osysharp.Notifications@2;
+  completes   Osysharp.WorkQueues@2, Osysharp.Notifications@2;
   layout "Osysharp.WorkQueues.Notifications" members;
   model "model/*.osy";
   use Osysharp.Identity@0;
-  use Osysharp.WorkQueues@1;
+  use Osysharp.WorkQueues@2;
   use Osysharp.Notifications@2;
   tests "tests";
 }

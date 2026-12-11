@@ -5,14 +5,14 @@ app InboxNotificationsKitTests {
   model "model/**/*.osy";
   tests "**/*.test.osy";
   use Osysharp.Identity@0;
-  use Osysharp.Organizations@0;
+  use Osysharp.Organizations@1;
   use Osysharp.Organizations.ServicePlans@1;
   use Osysharp.Presence@1;
   use Osysharp.Observability;
   use Osysharp.Workflow;
   use Osysharp.ServiceHours;
   use Osysharp.Ui;
-  use Osysharp.WorkQueues@1;
+  use Osysharp.WorkQueues@2;
   use Osysharp.Mail@1;
   use Osysharp.EmailTemplates@0;
   use Osysharp.Notifications@2;

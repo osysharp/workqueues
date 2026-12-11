@@ -30,7 +30,7 @@ principal Ana => Person.Single(p => p.Email == "ana@repairs.test");
 /// A repair, reported to `queue` — `sensitive`: for the leads alone.
 Repair Reported(string title, bool sensitive = false, string queue = "Repairs") {
   var id = Guid.Empty;
-  runas (Ana) { id = new Repair { Title = title, Sensitive = sensitive, Queue = QueueNamed(queue) }.Id; UnitOfWork.Commit(); }
+  runas (Ana) { id = new Repair { Title = title, Sensitive = sensitive, Queue = WorkDesk.QueueNamed(queue) }.Id; UnitOfWork.Commit(); }
   Repair? r = null;
   runas (Ana) { r = Repair.Single(x => x.Id == id); }
   return r!;

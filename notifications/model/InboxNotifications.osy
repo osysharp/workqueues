@@ -20,13 +20,13 @@ public static class InboxNotifications {
   internal static void TellTheHolder(PromiseToldToHolder e) { Tell(e.Holder, e); }
 
   /// The queue's leads, when nobody has picked an item up in time — whoever the app's `LeadsInbox` says leads
-  /// (`InboxLeads`, which asks it of each member).
+  /// (`WorkDesk.InboxLeads`, which asks it of each member).
   [On]
-  internal static void TellTheLeadsNobodyPickedItUp(PickupOverdue e) { TellEach(InboxLeads(e.Item), e); }
+  internal static void TellTheLeadsNobodyPickedItUp(PickupOverdue e) { TellEach(WorkDesk.InboxLeads(e.Item), e); }
 
   /// The queue's leads, when an item's policy says to tell them a promise is at risk or missed.
   [On]
-  internal static void TellTheLeadsOfAPromise(PromiseToldToLeads e) { TellEach(InboxLeads(e.Item), e); }
+  internal static void TellTheLeadsOfAPromise(PromiseToldToLeads e) { TellEach(WorkDesk.InboxLeads(e.Item), e); }
 
   /// Tell `person` what the inbox said should reach them — in the second person, in their language, when they read it:
   /// "Offered to you.", "Handed to you — Ines is away until …". One unread notification per item and kind of event: a

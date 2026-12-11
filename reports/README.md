@@ -105,20 +105,20 @@ void the_week_reads_as_worked_out_by_hand() {
   TestClock.Set(new DateTime(2026, 6, 1, 9, 0, 0));
   var j1 = Report("Leak under the sink, room 204", "Plumbing");                    // Ines's turn
   TestClock.Set(new DateTime(2026, 6, 1, 10, 0, 0)); Settle([j1]);
-  Responded(j1); Settle([j1]);
+  j1.Responded(); Settle([j1]);
   TestClock.Set(new DateTime(2026, 6, 1, 13, 0, 0)); Settle([j1]);
-  WorkDone(j1); Settle([j1]);
+  j1.FinishWork(); Settle([j1]);
 
   TestClock.Set(new DateTime(2026, 6, 1, 15, 0, 0));
   var j2 = Report("Toilet runs all night, 3rd floor", "Plumbing");                 // Rahul's
   TestClock.Set(new DateTime(2026, 6, 2, 9, 0, 0)); Settle([j2]);
   var j3 = Report("Burst pipe in the stairwell", "Plumbing");                      // Ines's again
   TestClock.Set(new DateTime(2026, 6, 2, 10, 0, 0)); Settle([j2, j3]);
-  Responded(j2); Settle([j2]);
+  j2.Responded(); Settle([j2]);
   TestClock.Set(new DateTime(2026, 6, 2, 15, 0, 0)); Settle([j2, j3]);
-  WorkDone(j2); Settle([j2]);
+  j2.FinishWork(); Settle([j2]);
   TestClock.Set(new DateTime(2026, 6, 2, 18, 0, 0)); Settle([j2, j3]);
-  Responded(j3); Settle([j3]);
+  j3.Responded(); Settle([j3]);
 
   TestClock.Set(new DateTime(2026, 6, 3, 9, 0, 0));
   var j4 = Report("Socket sparks in the kitchen", "Electrical");

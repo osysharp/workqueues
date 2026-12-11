@@ -1,0 +1,4 @@
+namespace Osysharp.WorkQueues;
+
+[Route("/settings/routing")] [Layout(SettingsFrame)] [Authorize(WorksInbox)] [Render(CSR)] [Title("Routing")]
+public component RoutingSettings() { render { RoutingRuleSettings(); } }

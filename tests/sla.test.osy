@@ -62,7 +62,7 @@ void a_breach_is_recorded_and_the_item_carries_on() {
   Assert.Equal(Handling.New, r.Handling);                            // still owed, and still shown as owed
   Assert.Equal(ClockOutcome.Running, ClockOf(r, SlaMetric.FirstResponse).Outcome);
 
-  Responded(r);
+  r.Responded();
   Workflow.Settle(r);
   Assert.Equal(Handling.Answered, r.Handling);
   var first = ClockOf(r, SlaMetric.FirstResponse);
@@ -95,12 +95,12 @@ void a_business_hours_clock_does_not_run_over_the_weekend_or_a_holiday() {
 [runas(Ines)]
 void the_next_response_is_owed_only_after_the_requester_writes() {
   var r = Ask("Webhooks arrive twice", org: "Orbit Labs");           // Enterprise: next response within 4h, 24/7
-  Responded(r);
+  r.Responded();
   TestClock.Advance(TimeSpan.FromDays(10)); Workflow.Settle(r);                                    // answered: ten quiet days owe nothing
   Assert.Equal(Handling.Answered, r.Handling);
   Assert.False(SlaClock.Any(c => c.Item.Id == r.Id && c.Metric == SlaMetric.NextResponse));
 
-  runas (Dev) { RequesterWrote(Request.Single(x => x.Title == "Webhooks arrive twice")); }
+  runas (Dev) { Request.Single(x => x.Title == "Webhooks arrive twice").RequesterWrote(); }
   Workflow.Settle(r);
   Assert.Equal(Handling.Owed, r.Handling);                           // now a response IS owed
   TestClock.Advance(TimeSpan.FromHours(5)); Workflow.Settle(r);
@@ -111,11 +111,11 @@ void the_next_response_is_owed_only_after_the_requester_writes() {
 [runas(Ines)]
 void every_response_is_promised_not_just_the_first() {
   var r = Ask("Sync drops rows", org: "Orbit Labs");
-  Responded(r);
-  RequesterWrote(r);
+  r.Responded();
+  r.RequesterWrote();
   TestClock.Advance(TimeSpan.FromHours(1)); Workflow.Settle(r);
-  Responded(r);                                                      // the first next response: met
-  RequesterWrote(r);                                                 // …and they wrote again: a second is owed
+  r.Responded();                                                      // the first next response: met
+  r.RequesterWrote();                                                 // …and they wrote again: a second is owed
   Workflow.Settle(r);
   Assert.Equal(ClockOutcome.Met, ClockOf(r, SlaMetric.NextResponse, 1).Outcome);
   Assert.Equal(ClockOutcome.Running, ClockOf(r, SlaMetric.NextResponse, 2).Outcome);
@@ -129,8 +129,8 @@ void every_response_is_promised_not_just_the_first() {
 void waiting_on_the_requester_pauses_every_clock() {
   var r = Ask("SSO loops after reset", org: "Orbit Labs");           // Enterprise: resolution 12h, 24/7
   TestClock.Advance(TimeSpan.FromHours(1)); Workflow.Settle(r);
-  Responded(r);
-  WaitOn(r, WaitFor.Requester);
+  r.Responded();
+  r.WaitOn(WaitFor.Requester);
   Workflow.Settle(r);
   Assert.Equal(Handling.WaitingOnRequester, r.Handling);
   TestClock.Advance(TimeSpan.FromDays(5)); Workflow.Settle(r);                                     // far past 12h — but paused
@@ -139,7 +139,7 @@ void waiting_on_the_requester_pauses_every_clock() {
   Assert.Null(resolution.RunningSince);
   Assert.True(About(resolution.BusinessTime, TimeSpan.FromHours(1)));  // the hour before the wait, banked
 
-  RequesterWrote(r);                                                 // their answer ends the wait: a response is owed
+  r.RequesterWrote();                                                 // their answer ends the wait: a response is owed
   Workflow.Settle(r);
   Assert.Equal(Handling.Owed, r.Handling);
   TestClock.Advance(TimeSpan.FromHours(10)); Workflow.Settle(r);                                   // 1h + 10h of 12h
@@ -152,21 +152,21 @@ void waiting_on_the_requester_pauses_every_clock() {
 [runas(Ines)]
 void waiting_on_others_keeps_resolution_running_unless_the_policy_pauses_it() {
   var carrier = Ask("Carrier API down", org: "Orbit Labs");          // Enterprise: resolution 12h — keeps running
-  Responded(carrier);
-  WaitOn(carrier, WaitFor.Others);
+  carrier.Responded();
+  carrier.WaitOn(WaitFor.Others);
   Workflow.Settle(carrier);
   Assert.Equal(Handling.WaitingOnOthers, carrier.Handling);
   TestClock.Advance(TimeSpan.FromHours(13)); Workflow.Settle(carrier);
   Assert.NotNull(ClockOf(carrier, SlaMetric.Resolution).BreachedAt);  // the requester is still waiting on US
 
   var vendor = Ask("Vendor patch", kind: "vendor");                  // Vendor work: waiting on others pauses it
-  Responded(vendor);
-  WaitOn(vendor, WaitFor.Others);
+  vendor.Responded();
+  vendor.WaitOn(WaitFor.Others);
   Workflow.Settle(vendor);
   Assert.Equal(Handling.Paused, vendor.Handling);
   TestClock.Advance(TimeSpan.FromHours(13)); Workflow.Settle(vendor);
   Assert.Null(ClockOf(vendor, SlaMetric.Resolution).BreachedAt);
-  ResumeWork(vendor);
+  vendor.ResumeWork();
   Workflow.Settle(vendor);
   Assert.Equal(Handling.Owed, vendor.Handling);
 }
@@ -177,7 +177,7 @@ void raising_the_priority_retargets_every_clock() {
   TestClock.Set(new DateTime(2026, 6, 2, 7, 0, 0));                  // Tue 09:00; Standard: first response 8h
   var r = Ask("Payments failing");
   TestClock.Advance(TimeSpan.FromMinutes(30)); Workflow.Settle(r);
-  Prioritise(r, WorkPriority.Urgent);                                // Urgent: 1h — with 30 minutes already used
+  WorkHolding.Prioritise(r, WorkPriority.Urgent);                                // Urgent: 1h — with 30 minutes already used
   Workflow.Settle(r);
   Assert.Equal("Urgent", r.Policy!.Name);
   Assert.Equal(TimeSpan.FromHours(1), ClockOf(r, SlaMetric.FirstResponse).Target);
@@ -194,8 +194,8 @@ void raising_the_priority_retargets_every_clock() {
 void a_reopened_item_resumes_its_resolution_clock() {
   var r = Ask("Exports time out", org: "Orbit Labs");                // Enterprise: resolution 12h, 24/7
   TestClock.Advance(TimeSpan.FromHours(4)); Workflow.Settle(r);
-  Responded(r);
-  WorkDone(r);
+  r.Responded();
+  r.FinishWork();
   Workflow.Settle(r);
   Assert.Equal(Handling.Done, r.Handling);
   Assert.NotNull(r.DoneAt);
@@ -203,7 +203,7 @@ void a_reopened_item_resumes_its_resolution_clock() {
   Assert.True(About(ClockOf(r, SlaMetric.Resolution).BusinessTime, TimeSpan.FromHours(4)));
 
   TestClock.Advance(TimeSpan.FromDays(2)); Workflow.Settle(r);                                     // done: nothing runs
-  ReopenWork(r);
+  r.ReopenWork();
   Workflow.Settle(r);
   Assert.Equal(Handling.Owed, r.Handling);
   Assert.Null(r.DoneAt);
@@ -221,8 +221,8 @@ void an_item_with_no_policy_has_no_promise_and_says_so() {
     var r = new Request { Title = "Feature idea", Organization = CompanyNamed("Larkspur") };
     Workflow.Settle(r);
     Assert.Null(r.Policy);
-    Assert.False(HasPromise(r));
-    Assert.Equal(0, Clocks(r).Count);
+    Assert.False(ServiceLevels.HasPromise(r));
+    Assert.Equal(0, ServiceLevels.Clocks(r).Count);
     Assert.False(SlaClock.Any(c => c.Item.Id == r.Id));
     Assert.True(Told.Any(t => t.Item == r.Id && t.Kind == "work-queues.item-arrived" && t.Text.Contains("no promise")));
     TestClock.Advance(TimeSpan.FromDays(30)); Workflow.Settle(r);
@@ -239,7 +239,7 @@ void an_imported_item_keeps_its_real_history() {
   // As an import does it: the item with its real arrival, then its history raised as it happened, then settled.
   var r = new Request { Title = "From the old desk", Organization = CompanyNamed("Orbit Labs"), ArrivedAt = opened };
   UnitOfWork.Commit();
-  Responded(r, at: answered);
+  r.Responded(at: answered);
   Workflow.Settle(r);
   Assert.Equal(opened, ClockOf(r, SlaMetric.FirstResponse).StartedAt);
   var first = ClockOf(r, SlaMetric.FirstResponse);
@@ -297,8 +297,8 @@ void only_the_team_says_it_responded() {
   runas (Ines) { id = Ask("Where is my order?").Id; }
   runas (Olivia) {
     var mine = Request.Single(x => x.Id == id);
-    Assert.Denied(() => Responded(mine));                 // the requester cannot stop the team's clock
-    Assert.Denied(() => Prioritise(mine, WorkPriority.Urgent));
+    Assert.Denied(() => mine.Responded());                 // the requester cannot stop the team's clock
+    Assert.Denied(() => WorkHolding.Prioritise(mine, WorkPriority.Urgent));
   }
   runas (Ines) { Assert.Equal(Handling.New, Request.Single(x => x.Id == id).Handling); }
 }
@@ -312,12 +312,12 @@ void a_missed_response_and_an_answered_item_both_count_down_the_resolution_deadl
   TestClock.Set(new DateTime(2026, 6, 2, 7, 0, 0));                  // Tue 09:00 Stockholm; Standard owes 8 business hours
   var late = Ask("Invoice PDF wrong");
   var answered = Ask("Export stuck");
-  Responded(answered);
+  answered.Responded();
   Workflow.Settle(answered);
   TestClock.Advance(TimeSpan.FromHours(9)); Workflow.Settle(late); Workflow.Settle(answered);
   Assert.NotNull(ClockOf(late, SlaMetric.FirstResponse).BreachedAt);
 
-  var rows = Rows(BuiltInView.Open);
+  var rows = WorkDesk.ViewRows(BuiltInView.Open);
   var l = rows.Single(r => r.Id == late.Id);
   Assert.NotNull(l.BreachedAt);                                      // the first response was missed — still said…
   Assert.Equal("first response", l.MissedWord);
@@ -342,9 +342,9 @@ void an_absolute_due_date_runs_in_real_time_through_a_wait_and_breaches_at_the_i
                         Requester = PersonNamed("Olivia"), DueAt = due };
   Workflow.Settle(r);
   Assert.Equal(due, ClockOf(r, SlaMetric.Resolution).DueAt);
-  Assert.True(HasPromise(r));
+  Assert.True(ServiceLevels.HasPromise(r));
 
-  WaitOn(r, WaitFor.Requester);                                       // a wait pauses an SLA clock — not this one
+  r.WaitOn(WaitFor.Requester);                                       // a wait pauses an SLA clock — not this one
   Workflow.Settle(r);
   Assert.NotNull(ClockOf(r, SlaMetric.Resolution).RunningSince);
 
@@ -366,10 +366,10 @@ void an_absolute_due_date_moves_only_through_the_kit_saying_why() {
                         Requester = PersonNamed("Olivia"), DueAt = DateTime.UtcNow.AddDays(30) };
   Workflow.Settle(r);
   Assert.Denied(() => { var x = Request.Single(y => y.Id == r.Id); x.DueAt = DateTime.UtcNow.AddDays(90); UnitOfWork.Commit(); });
-  Assert.Throws<ValidationException>(() => MoveDue(r, DateTime.UtcNow.AddDays(90), " "));
+  Assert.Throws<ValidationException>(() => WorkHolding.MoveDue(r, DateTime.UtcNow.AddDays(90), " "));
 
   var later = new DateTime(2027, 1, 15, 12, 0, 0);
-  MoveDue(r, later, "Extended by two months: the request is complex.");
+  WorkHolding.MoveDue(r, later, "Extended by two months: the request is complex.");
   Assert.Equal(later, Request.Single(x => x.Id == r.Id).DueAt);
   Assert.Equal(later, ClockOf(r, SlaMetric.Resolution).DueAt);
   Assert.True(WasTold(r, "work-queues.due-moved"));

@@ -1,0 +1,16 @@
+namespace Osysharp.WorkQueues;
+
+/// Nobody was free: it waits in the queue's pool, for a speaker of `Language` when it waits for one.
+[Event("It waits for somebody free")]
+public sealed class ItemPooled {
+  public WorkItem Item;
+  public string Queue = "";
+  public string Language = "";
+  public override string Sentence() { return Words(this); }
+
+  internal static string Words(ItemPooled happened) {
+    var queue = happened.Queue;
+    return happened.Language != "" ? $"Waiting for a speaker of {happened.Language} to be free."
+                                   : $"Waiting in {queue} for somebody to be free.";
+  }
+}

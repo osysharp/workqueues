@@ -1,0 +1,16 @@
+namespace Osysharp.WorkQueues;
+
+/// Somebody else took it while it was offered: the offer to `About` is withdrawn.
+[Event("An offer is withdrawn")]
+public sealed class OfferWithdrawn {
+  public WorkItem Item;
+  public string About = "";
+  public string To = "";
+  public override string Sentence() { return Words(this); }
+
+  internal static string Words(OfferWithdrawn happened) {
+    var to = happened.To != "" ? happened.To : "nobody";
+    var about = happened.About != "" ? happened.About : "somebody";
+    return $"The offer to {about} is withdrawn — {to} has it.";
+  }
+}

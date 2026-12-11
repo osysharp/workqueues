@@ -1,0 +1,20 @@
+namespace Osysharp.WorkQueues;
+
+//
+// ⚑ LIVE, AND THE VIEWER'S OWN READ. The rows come from the board of the items' runs (`Workflow.WorkByItem<WorkItem>()`)
+//   as the viewer may read them, so a new item drops into place, a take moves a row, and a breach turns its countdown
+//   red without a reload — and a view can never show an item the viewer may not read (SECURITY-INVARIANT
+//   inbox-a-view-grants-nothing). Which view holds which row is ONE rule (`DeskWording.InView`), the same one `WorkDesk.ViewRows(view)` reads.
+//
+// ⚑ A route names the view: "mine", "offered", "accounts", "unassigned", "open", "at-risk", "waiting", "done" — or a
+//   queue ("q-<id>") or a saved view ("v-<id>"). `DeskWording.InboxNav` builds the rail's links in the same words.
+
+/// How the list is ordered.
+// ⚠ Appended, never inserted: a remembered choice is stored by position.
+public enum WorkSort {
+  /// Whatever runs out first — the order a team works in.
+  [Label("Due first")] Due,
+  [Label("Newest")] Newest,
+  [Label("Priority")] Priority,
+  [Label("Oldest")] Oldest,
+}

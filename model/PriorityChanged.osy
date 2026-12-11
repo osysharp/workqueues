@@ -1,0 +1,22 @@
+namespace Osysharp.WorkQueues;
+
+/// Its priority changed — by somebody, or by its promise (`Metric` at its `Moment`).
+[Event("Its priority changes")]
+public sealed class PriorityChanged {
+  public WorkItem Item;
+  public WorkPriority? WasPriority;
+  public WorkPriority? Priority;
+  public SlaMetric? Metric;
+  public SlaMoment? Moment;
+  public override string Sentence() { return PrioritisedWords(this); }
+
+  internal static string PrioritisedWords(PriorityChanged happened) {
+    if (happened.WasPriority == null || happened.Priority == null) { return "Something happened."; }
+    var was = happened.WasPriority.Value.Label;
+    var now = happened.Priority.Value.Label;
+    if (happened.Metric != null && happened.Moment != null) {
+      return $"Priority {was} → {now} — {ServiceLevels.MomentWords(happened.Metric.Value, happened.Moment.Value)}.";
+    }
+    return $"Priority {was} → {now}.";
+  }
+}

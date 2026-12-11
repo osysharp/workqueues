@@ -1,0 +1,7 @@
+namespace Osysharp.WorkQueues;
+
+/// One choice of a `BulkMenu` — "Pending", "Solved".
+public class BulkChoice {
+  public Guid Id;
+  public string Label = "";
+}

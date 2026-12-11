@@ -1,0 +1,30 @@
+namespace Osysharp.WorkQueues;
+
+/// THE ITEM'S PROMISES — a chip per metric for an item's head: "first response · 0:42", "next response · 3h",
+/// "resolution · 2d", each with a meter that shortens as the time goes — amber in its last quarter, red once missed;
+/// a paused one says so; a met one says so with a check that draws itself. Live: the clocks' own records, each of which
+/// carries when it runs out, so the countdown is exact in business hours without asking the server again. An item no
+/// policy covers says that, rather than drawing a zero. `opened`: what the page already asked for the item (`WorkHolding.OpenItem`)
+/// — then this asks nothing of its own as it opens.
+[Composable]
+public component ItemClocks(WorkItem item, ItemOpening? opened = null) {
+  live var itemId = item.Id;
+  // A promise is a policy's clocks OR an absolute due date (a statutory deadline) — `ServiceLevels.HasPromise`, never `Policy` alone,
+  // which said "No promise applies" beside a running `DueAt` clock.
+  live var promised = ServiceLevels.HasPromise(item);
+  live var records = SlaClock.Where(c => c.Item.Id == itemId).ToList();
+  live var shown = ServiceLevels.LatestPerMetric(records);
+  List<string> asked = [];
+  DateTime now = DateTime.UtcNow;
+  on mount { if (opened == null) { asked = DeskWording.MetricWords(); } }
+  live var words = opened != null ? opened.MetricWords : asked;
+  on every (TimeSpan.FromSeconds(15)) { now = DateTime.UtcNow; }
+  render {
+    Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap, label: "Promises") {
+      if (!promised) {
+        Text("No promise applies", fontSize: FontSize.Caption, color: Colors.TextMuted);
+      }
+      foreach (var c in shown) { ClockChip(c, DeskWording.WordFor(words, c.Metric), c.LeftOf(now)); }
+    }
+  }
+}

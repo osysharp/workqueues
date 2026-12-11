@@ -1,0 +1,4 @@
+namespace Osysharp.WorkQueues;
+
+/// When a clock goes at risk, or is breached.
+public enum SlaMoment { [Label("At risk")] AtRisk, [Label("Breached")] Breached }

@@ -1,0 +1,15 @@
+namespace Osysharp.WorkQueues;
+
+/// Everything an item's screen asks the server for as it opens: whether the reader may move a colleague's work, the
+/// app's words for its promises, its trail said for the reader, and every kind of link in the reader's words. A page
+/// that shows several of the inbox's components on one item asks this ONCE (`WorkHolding.OpenItem`) and hands it to each
+/// (`opened:` on `AssignControl`, `ItemClocks`, `WhyHere`, `ItemLinks`), so opening an item costs one call to the server
+/// instead of one per component.
+public class ItemOpening {
+  /// False until the server has answered — a component handed one waits for it instead of asking for itself.
+  public bool Loaded;
+  public bool OthersOk;
+  public List<string> MetricWords = [];
+  public List<TrailLine> Trail = [];
+  public List<LinkChoice> LinkWords = [];
+}

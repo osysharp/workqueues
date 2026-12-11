@@ -1,0 +1,31 @@
+namespace Osysharp.WorkQueues;
+
+//
+// Two items are often about one thing: a request that repeats another, one caused by another, many reports of the one
+// fault. A LINK says so, with a kind from a closed set the APP declares (`InboxSetup.Links`) — the kit knows nothing of
+// tickets, duplicates or problems; it keeps the link, refuses the ones that make no sense, shows it on both items, and
+// raises an event on both (`ItemLinked`, `ItemUnlinked`), so each item's history says it.
+//
+// ⚑ A LINK IS A FACT ABOUT TWO ITEMS, NEVER A CHANGE TO EITHER. Linking moves no holder, no queue and no clock. What a
+//   kind MEANS to the app — a problem's incidents solved with it — is the app's to do, reading `WorkLinking.LinkedFrom`.
+
+/// A kind of link the app declares — `new LinkKind { Key = "duplicate", Says = "Duplicate of", Back = "Duplicated by",
+/// One = true }`. Its words are the app's, said in the reader's language wherever the link is shown or told.
+public class LinkKind {
+  /// What it is stored as — lower case words and hyphens, fixed once a link of it exists: "duplicate", "caused-by".
+  public string Key = "";
+  /// What the item that links says, before the other's reference: "Duplicate of" #1042.
+  public string Says = "";
+  /// What the item linked TO says: "Duplicated by" #1043. Empty: the same as `Says`.
+  public string Back = "";
+  /// It reads the same both ways ("Related to"): one link stands for both, and linking back is the same link.
+  public bool Mutual;
+  /// An item links this way to ONE other at most — a duplicate has one original, an incident one problem — and never to
+  /// an item that itself links this way, so there are no chains to follow.
+  public bool One;
+  /// People choose it. False for a link only the app's own code makes (a message split off into a new item).
+  public bool Offered = true;
+  /// A step the item that SAYS it may take on the other, shown on its link's row with the other's reference — "Merge
+  /// into" on a duplicate reads "Merge into #1042". The app does the step (`ItemLinks(…, onAct:)`); empty: no step.
+  public string Act = "";
+}

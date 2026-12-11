@@ -1,0 +1,30 @@
+namespace Osysharp.WorkQueues;
+
+//
+// Each is a whole settings PAGE, and the kit serves each at its route in the app's `SettingsFrame` (announced by
+// `InboxSettingsSections`, below); an app may still place one in a page of its own. Sections on the left of their controls, nothing saved until Save (the `SaveBar`), undo back to the last change. The
+// rows are the inbox admins' (SECURITY-INVARIANT inbox-service-levels-are-the-admins) — anybody else sees the page
+// locked, with the reason, and the server refuses the write whatever the page shows.
+
+/// The inbox's part of the app's settings area: its six sections, announced — discovered by
+/// `SettingsArea()`, never wired. Leads see what they change (who works a queue, who has a skill); admins see all six.
+/// Each page below is gated on its own; an app takes one over by declaring a component of the same name with its own
+/// `[Route]` (a helpdesk's `RoutingSettings` naming its own rule action).
+public class InboxSettingsSections : ISettingsProvider {
+  public SettingsLink[] Sections() {
+    return [
+      new SettingsLink { Label = "Queues", To = "/settings/queues", Group = "Inbox", Icon = Icons.Inbox, Order = 20,
+                         Shown = AdministersInbox || LeadsInbox, Hint = "Where work waits, who works each queue, and how it is handed out." },
+      new SettingsLink { Label = "Routing", To = "/settings/routing", Group = "Inbox", Icon = Icons.Merge, Order = 21,
+                         Shown = AdministersInbox, Hint = "Where new work goes, how urgent it is, and what it is tagged." },
+      new SettingsLink { Label = "Skills", To = "/settings/skills", Group = "Inbox", Icon = Icons.Star, Order = 22,
+                         Shown = AdministersInbox || LeadsInbox, Hint = "What work can need — a product, a language — and who has it." },
+      new SettingsLink { Label = "Shared views", To = "/settings/views", Group = "Inbox", Icon = Icons.Filter, Order = 23,
+                         Shown = AdministersInbox, Hint = "Views the whole team sees in the rail." },
+      new SettingsLink { Label = "SLA policies", To = "/settings/sla", Group = "Service", Icon = Icons.Timer, Order = 30,
+                         Shown = AdministersInbox, Hint = "How fast each priority and tier is answered." },
+      new SettingsLink { Label = "Business hours", To = "/settings/hours", Group = "Service", Icon = Icons.Clock, Order = 31,
+                         Shown = AdministersInbox, Hint = "When the promises' clocks run, and the holidays they stop for." },
+    ];
+  }
+}

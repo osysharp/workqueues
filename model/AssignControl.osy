@@ -1,0 +1,96 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+
+/// WHO HAS IT, AND HANDING IT ON — the item's holder as a chip that opens the hand-to menu, plus Take / Release.
+/// The menu lists ONLY people who may hold the item (its queue's members and, where the queue allows, its account
+/// team; never anybody missing a skill it requires), each with their load against capacity, their languages, and
+/// whether they are on — so a hand-on is a choice made with the facts. A refusal comes back as the run's own sentence
+/// ("Rahul took this just now."). Keys: A opens the menu, T takes, U releases. `opened`: what the page already asked
+/// for the item (`WorkHolding.OpenItem`) — then this asks nothing of its own as it opens.
+[Composable]
+public component AssignControl(WorkItem item, ItemOpening? opened = null) {
+  bool open = false;
+  bool asked = false;
+  List<Candidate> people = [];
+  string problem = "";
+
+  live var me = Session.CurrentUser;
+  live var meId = me == null ? Guid.Empty : me.Id;
+  live var holderId = item.Assignee == null ? Guid.Empty : item.Assignee.Id;
+  live var mine = holderId != Guid.Empty && holderId == meId;
+  live var lead = LeadsInbox;
+  live var holderName = item.Assignee == null ? "Nobody" : item.Assignee.DisplayName;
+  // Closed or cancelled for good: there is nothing left to take or hand on — who had it is a fact, not an offer.
+  live var finished = item.Handling == Handling.Closed || item.Handling == Handling.Cancelled;
+
+  on mount { if (opened == null) { asked = WorkHolding.MayMoveOthersWork(); } }
+  live var othersOk = opened != null ? opened.OthersOk : asked;
+
+  action Toggle() {
+    problem = "";
+    open = !open;
+    if (open) { people = WorkHolding.Eligible(item); }
+  }
+  action Close() { open = false; }
+  action TakeIt() {
+    problem = "";
+    try { WorkHolding.TakeWork(item, item.Assignee == null ? null : item.Assignee.Id); }
+    catch (Exception ex) { problem = ex.Message; }
+  }
+  action Release() {
+    problem = "";
+    try { WorkHolding.ReleaseWork(item); } catch (Exception ex) { problem = ex.Message; }
+  }
+  action Hand(Guid person) {
+    problem = "";
+    open = false;
+    try { WorkHolding.HandWorkTo(item, Principal.Single(p => p.Id == person), item.Assignee == null ? null : item.Assignee.Id); }
+    catch (Exception ex) { problem = ex.Message; }
+  }
+
+  render {
+    if (finished) { HeadFact("Assignee", holderName); }
+    if (!finished) {
+    Stack(gap: 2, label: "Handover") {
+      Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap) {
+        Box(position: Position.Relative) {
+          Pressable(onClick: Toggle, label: "Assignee: " + holderName, expanded: open, shortcut: "A",
+                    px: 2, py: 1, rounded: Radius.Md, bg: Colors.Sunken, borderW: 1, border: Colors.Border,
+                    transition: Motion.Fast) {
+            Row(gap: 2, align: Align.Center) {
+              if (item.Assignee == null) { Lamp(live: true); } else { Avatar(DeskWording.InitialsOf(holderName), size: Size.Sm); }
+              Text("Assignee", fontSize: FontSize.Caption, color: Colors.TextMuted);
+              Text(holderName, fontSize: FontSize.Label, fontWeight: FontWeight.Medium, whiteSpace: WhiteSpace.Nowrap);
+              KeyHintOf(Toggle);
+              Icon(Icons.ChevronDown, size: 12, color: Colors.TextMuted);
+            }
+          }
+          if (open) {
+            Backdrop(Close);
+            Menu(from: MenuFrom.BelowStart, label: "Hand to") {
+              if (people.Count == 0) {
+                Box(px: 3, py: 2, maxW: "280px") {
+                  Text("Nobody may hold this — its queue has no members who hold the skills it needs.",
+                       fontSize: FontSize.Label, color: Colors.TextMuted);
+                }
+              }
+              foreach (var c in people) {
+                CandidateRow(c, () => Hand(c.Person), c.Holds || (!c.IsMe && holderId != Guid.Empty && !othersOk && !lead));
+              }
+            }
+          }
+        }
+        if (!mine && (holderId == Guid.Empty || othersOk || lead)) {
+          Button(holderId == Guid.Empty ? "Take it" : "Take it over", onPress: TakeIt, size: Size.Sm,
+                 tone: holderId == Guid.Empty ? Tone.Primary : Tone.Ghost, shortcut: "T");
+        }
+        if (holderId != Guid.Empty && (mine || lead)) {
+          Button("Release", onPress: Release, size: Size.Sm, tone: Tone.Ghost, shortcut: "U");
+        }
+      }
+      if (problem != "") { Alert(problem, tone: Tone.Warning); }
+    }
+    }
+  }
+}

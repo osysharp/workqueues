@@ -1,0 +1,10 @@
+namespace Osysharp.WorkQueues;
+
+/// One step of an item's trail, said for its reader.
+public class TrailLine {
+  public Guid Id;
+  public int Step;
+  public HandoverReason Reason;
+  public string Text = "";
+  public DateTime At;
+}

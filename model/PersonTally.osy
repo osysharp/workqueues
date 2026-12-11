@@ -1,0 +1,8 @@
+namespace Osysharp.WorkQueues;
+
+/// One group of a per-person load read.
+public class PersonTally {
+  public Guid Person;
+  public SlaState Sla;
+  public int Count;
+}

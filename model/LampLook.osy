@@ -1,0 +1,20 @@
+namespace Osysharp.WorkQueues;
+
+//
+// ⚑ STATE BEFORE TEXT, AND ONE JOB PER COLOUR. A row starts with its LAMP, which says what the item WAITS ON:
+//     breathing accent  new — nobody has responded yet
+//     lit accent        owed — the requester wrote and waits on us
+//     ink               answered — in hand, nothing owed
+//     violet ring       waiting on the requester, on somebody else, or held
+//     red               a promise to the requester is already broken
+//   TIME is the countdown's job — amber when its last quarter is running, red once it is past — so the lamp and the
+//   countdown say two different things, and a screen of items due soon is not one colour from edge to edge. The accent
+//   is spent only on what is live and needs the reader; everything else is ink in three steps.
+
+/// How a lamp is lit.
+public class LampLook {
+  public bool Lit = true;
+  public bool Live = false;
+  public Tone Tone = Tone.Default;
+  public bool Waiting = false;
+}

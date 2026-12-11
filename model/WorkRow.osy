@@ -1,0 +1,46 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Organizations;
+
+/// One row of a list — what the queue scans.
+public class WorkRow {
+  public Guid Id;
+  public string Title = "";
+  public string Reference = "";
+  public Guid? QueueId;
+  public string Queue = "";
+  public Guid? HolderId;
+  public string Holder = "";
+  public WorkPriority Priority;
+  public Handling Handling;
+  public Guid? OrganizationId;
+  public string Organization = "";
+  /// The organisation's tier — "Enterprise" — or empty.
+  public string Tier = "";
+  /// Who it is for, when they have an account.
+  public string Requester = "";
+  public string Language = "";
+  /// The app's own kind key ("incident", "po-over-10k").
+  public string Kind = "";
+  public string Segment = "";
+  public int EscalationLevel = 1;
+  public SlaState Sla;
+  /// When the governing promise runs out; none: no live promise.
+  public DateTime? DueAt;
+  /// The governing promise's whole budget, and which promise it is — none while nothing runs.
+  public TimeSpan? Budget;
+  public SlaMetric? Metric;
+  /// That promise in the app's words ("first response", "feedback due") — what a screen reader hears.
+  public string DueWord = "";
+  public bool EverBreached;
+  /// When the earliest promise still owed was MISSED — a late item's lateness counts from here ("−0:30"). The missed
+  /// clock is retired; what still runs (a missed first response leaves the resolution deadline) is `DueAt`.
+  public DateTime? BreachedAt;
+  /// That missed promise in the app's words ("first response") — "" when nothing was missed.
+  public string MissedWord = "";
+  public DateTime ArrivedAt;
+  /// Offered first to — while an account-routing offer is live — and when that offer falls through.
+  public Guid? OfferedToId;
+  public string OfferedTo = "";
+  public DateTime? OfferEndsAt;
+}

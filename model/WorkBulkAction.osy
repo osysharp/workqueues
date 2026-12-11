@@ -1,0 +1,12 @@
+namespace Osysharp.WorkQueues;
+
+/// A CHANGE TO MANY ITEMS AT ONCE, ADDED BY WHOEVER OWNS THEIR KIND — a place on the list's bulk bar, drawn while
+/// something is picked. `kind` is the kind key the picked items share (`WorkItem.Kind`), or "" when they differ or
+/// have none — a contribution for one kind draws its button only for it. `ids` are the picked items. The
+/// contribution's action does the change with a function of its own — which runs as the person pressing, over the
+/// items they may change — and then tells the list how it went: `done("2 of 3 approved.")` says the sentence under the
+/// bar and clears the pick.
+/// In a test, pick rows (`Ui.Press("X")`) and press the contribution's button.
+/// need: approve all like this, a bulk action for my kind of item, add a button to the inbox's bulk bar
+/// e.g. `WorkBulkAction(kind, picked, Done);`
+[Slot] public abstract component WorkBulkAction(string kind, List<Guid> ids, Action<string> done);

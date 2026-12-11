@@ -1,0 +1,67 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Organizations.ServicePlans;
+
+/// Where work waits — "Support", "Billing", "Finance approvals", "On duty". Rows an inbox admin keeps.
+[Unique(Name, "There is already a queue of that name.")]
+public entity Queue {
+  [Required("Name the queue."), MaxLength(80)] string Name;
+  [MaxLength(300)] string Description = "";
+  /// Only its members (and inbox admins) see its items — HR, security incidents, a VIP desk.
+  bool Restricted = false;
+  /// L1 = 1, L2 = 2, L3 = 3.
+  int Level = 1;
+  /// The next level up — where `ServiceLevels.EscalateWork` (or a policy's `Escalate` action) moves an item. None: the top.
+  Queue? EscalatesTo;
+  /// How it hands its work out: nobody (the pool), each free member in turn, or the least loaded.
+  Distribution Distribution = Distribution.Manual;
+  /// How much work a member may be given at once, unless their membership or their availability says less.
+  int DefaultCapacity = 8;
+  /// An item nobody holds this long after it arrived tells the queue's leads. None: never.
+  TimeSpan? PickupWithin;
+  /// How long after arrival only speakers of an item's language are given it. After that anybody free may be — the
+  /// conversation is translated, and dedicated never means stuck.
+  TimeSpan LanguageWait = TimeSpan.FromMinutes(10);
+  /// The hours its members work. None: around the clock. An account-routing offer's timer runs in them, so a dedicated
+  /// owner on a business-hours queue gets an overnight item first thing in the morning.
+  Osysharp.ServiceHours.ServiceHours? Hours;
+  /// A segment pod: the tier, or the segment key, whose work falls through to this queue when the account team cannot
+  /// take it (either may be empty).
+  OrganizationTier? ForTier;
+  [MaxLength(60)] string ForSegment = "";
+  /// How long an account-routing offer waits at each step (in the queue's hours) before it falls through.
+  TimeSpan OfferFor = TimeSpan.FromMinutes(15);
+  /// What happens to a member's work when they go away.
+  AwayRule OnAway = AwayRule.ToCover;
+  /// Follow-the-sun: halfway to the first-response target, an item whose holder is off their hours goes to the least
+  /// loaded member who is on them.
+  bool CoverOffHours = true;
+  int Position = 0;
+  bool Active = true;
+  [ForeignKey(Queue)] QueueMember[] Members;
+  security {
+    allow read when WorksInbox;
+    // SECURITY-INVARIANT(inbox-service-levels-are-the-admins): queues, SLA policies and their targets, routing rules,
+    // skills and shared views are changed by inbox admins only — never by an agent or a lead, whatever the app
+    // grants. Guarded by tests/security.test.osy `only_an_inbox_admin_changes_queues_policies_hours_and_rules`.
+    allow create, update, delete when AdministersInbox;
+  }
+
+  /// Is the caller an active member of `queue`?
+  internal bool CallerIsMember() {
+    var me = Session.CurrentUser;
+    return QueueMember.Any(m => m.Queue == this && m.Member == me && m.Active);
+  }
+
+  /// How much `person` may be given in `queue`: the least of their own ceiling, their membership's and the queue's.
+  internal int CapacityIn(QueueMember member, Availability? availability) {
+    var cap = member.Capacity != null ? member.Capacity.Value : this.DefaultCapacity;
+    if (availability != null && availability.Capacity != null && availability.Capacity.Value < cap) { cap = availability.Capacity.Value; }
+    return cap;
+  }
+
+  /// The items waiting in `queue` — worked or waiting — as the viewer may read them.
+  public List<WorkRow> RowsIn() {
+    return WorkDesk.ProjectRows(Workflow.WorkByItem<WorkItem>().Include(r => r.Item).Where(r => r.Item.Queue == this && r.Item.Handling != Handling.Done).ToList());
+  }
+}

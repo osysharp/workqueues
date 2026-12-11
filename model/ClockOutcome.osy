@@ -1,0 +1,11 @@
+namespace Osysharp.WorkQueues;
+
+public enum ClockOutcome {
+  /// Still owed — breached or not (`BreachedAt` says).
+  [Label("Running")] Running,
+  [Label("Met")] Met,
+  /// Ended late: responded, or done, after the promise ran out.
+  [Label("Met late")] Breached,
+  /// Ended with nothing to measure — the item was cancelled, or moved on before it was answered.
+  [Label("Cancelled")] Cancelled,
+}

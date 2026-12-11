@@ -1,0 +1,8 @@
+namespace Osysharp.WorkQueues;
+
+/// How an item's running promises stand — the worst of them.
+public enum SlaState {
+  [Label("On track")] OnTrack,
+  [Label("At risk")] AtRisk,
+  [Label("Breached")] Breached,
+}

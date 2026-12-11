@@ -1,0 +1,14 @@
+namespace Osysharp.WorkQueues;
+
+/// A link of it was removed.
+[Event("A link of it is removed")]
+public sealed class ItemUnlinked {
+  public WorkItem Item;
+  public string Link = "";
+  public string Other = "";
+  public WorkItem? OtherItem;
+  public bool Back;
+  public override string Sentence() { return Words(this); }
+
+  internal static string Words(ItemUnlinked happened) { return $"Link removed: {WorkLinking.LinkWords(happened.Link, happened.Back)} {happened.Other}."; }
+}

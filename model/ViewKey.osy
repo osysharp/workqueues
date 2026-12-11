@@ -1,0 +1,6 @@
+namespace Osysharp.WorkQueues;
+
+/// A one-item row carrying a key as its IDENTITY (`Id`): a `foreach` over `DeskWording.OneOf(key)` is replaced, whole, when the key
+/// changes. The list no longer draws itself this way — a change of view is patched in place (`WorkListView`'s
+/// `on change`) — but the helper stays part of the kit's surface.
+public class ViewKey { public string Id = ""; }

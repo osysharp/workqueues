@@ -1,0 +1,14 @@
+namespace Osysharp.WorkQueues;
+
+/// One fact of an item's head — what it is and what it holds, with a lamp in its tone when it has one.
+[Composable]
+public component HeadFact(string label, string value, Tone tone = Tone.Ghost) {
+  render {
+    Row(gap: 2, align: Align.Center, px: 2, py: 1, rounded: Radius.Md, bg: Colors.Sunken, borderW: 1, border: Colors.Border,
+        label: label + ": " + value) {
+      if (tone != Tone.Ghost) { Lamp(tone: tone); }
+      Text(label, fontSize: FontSize.Caption, color: Colors.TextMuted);
+      Text(value, fontSize: FontSize.Label, fontWeight: FontWeight.Medium, whiteSpace: WhiteSpace.Nowrap);
+    }
+  }
+}

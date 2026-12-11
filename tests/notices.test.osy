@@ -1,6 +1,6 @@
 // WHAT THE PERSON TOLD READS — `InboxEvents.Notify` and `NotifyLeads` hand the app the FACTS of what
 // happened, like `Recorded` does, never a sentence in the run's language; the app's notifier says them to the person
-// with `InboxNotice` when they read it — in their language.
+// with `DeskWording.InboxNotice` when they read it — in their language.
 using Osysharp.Identity;
 using Osysharp.Organizations;
 using Osysharp.Organizations.ServicePlans;
@@ -16,9 +16,9 @@ void the_cover_is_told_the_facts_and_reads_them_as_handed_to_them() {
   var held = Guid.Empty;
   runas (Rahul) {
     var one = Ask("Printer offline");
-    TakeWork(one);
+    WorkHolding.TakeWork(one);
     held = one.Id;
-    GoAway(until: new DateTime(2026, 6, 4, 7, 0, 0), cover: PersonNamed("Ines"));
+    TeamPresence.GoAway(until: new DateTime(2026, 6, 4, 7, 0, 0), cover: PersonNamed("Ines"));
   }
   runas (Lena) {
     var told = Told.Single(t => t.Item == held && t.Kind == "notify:Ines");

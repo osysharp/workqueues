@@ -1,0 +1,27 @@
+namespace Osysharp.WorkQueues;
+
+//
+// Each answer is the VIEWER's own read through every rule, and a fixed handful of statements however many people and
+// items there are: the rows are read once per kind, joined here.
+
+/// One person an item may be handed to, as the assign menu shows them — only somebody who MAY hold it is ever listed.
+public class Candidate {
+  public Guid Person;
+  public string Name = "";
+  public bool IsMe = false;
+  /// They hold it now.
+  public bool Holds = false;
+  /// Work that needs them now (not waiting on the requester, not done), and the most the inbox gives them.
+  public int Load = 0;
+  public int Capacity = 0;
+  public Presence Status = Presence.Available;
+  /// Inside their own working hours now.
+  public bool OnHours = true;
+  /// Away — a live absence, or their status — and until when (none: until they say so).
+  public bool Away = false;
+  public DateTime? AwayUntil;
+  /// The languages they work in — "es · en".
+  public string Languages = "";
+  /// Free to be given it now: available, on their hours, not away, below capacity.
+  public bool Free = false;
+}

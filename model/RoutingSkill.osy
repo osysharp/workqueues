@@ -1,0 +1,17 @@
+namespace Osysharp.WorkQueues;
+
+/// Something work can need and people can have — "Billing", "System design", "Spanish". Rows an inbox admin keeps.
+/// Not `Skill`: `Osysharp.Agents` declares that, for an AI agent's skills.
+[Unique(Name, "There is already a skill of that name.")]
+public entity RoutingSkill {
+  [Required("Name the skill."), MaxLength(60)] string Name;
+  SkillKind Kind = SkillKind.Skill;
+  /// For a language: its BCP-47 code ("es"). It matches an item's `Language` by the primary subtag — "es" speaks to
+  /// "es-MX".
+  [MaxLength(20)] string Code = "";
+  security {
+    allow read when WorksInbox;
+    // SECURITY-INVARIANT(inbox-service-levels-are-the-admins) — see Queue.
+    allow create, update, delete when AdministersInbox;
+  }
+}

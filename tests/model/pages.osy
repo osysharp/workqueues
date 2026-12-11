@@ -20,7 +20,7 @@ component DeskFrame() {
       Home = "/inbox/mine",
       Panes = true,
       User = new ShellUser {
-        Name = myName, Initials = InitialsOf(myName == "" ? "?" : myName), Presence = ShellPresence.Online,
+        Name = myName, Initials = DeskWording.InitialsOf(myName == "" ? "?" : myName), Presence = ShellPresence.Online,
         Menu = [
           new MenuAction { Label = "Appearance", Icon = Icons.Eye, OnPress = Appearance },
           new MenuAction { Label = "Sign out", Icon = Icons.Logout, OnPress = SignOut, Tone = Tone.Danger, Divided = true },
@@ -59,7 +59,7 @@ component InboxPage(string view) {
 component ItemPage(string view, Guid id) {
   live var items = WorkItem.Where(w => w.Id == id).Include(w => w.Queue).Include(w => w.Assignee).ToList();
   // A duplicate's step: folded into the item it repeats, it is cancelled saying where it went.
-  action Fold(WorkLink l) { CancelWork(l.From, "Folded into " + l.To.Reference + "."); }
+  action Fold(WorkLink l) { l.From.CancelWork("Folded into " + l.To.Reference + "."); }
   render {
     InboxPanes(view, r => "/inbox/" + view + "/i/" + r.Id, id) {
       Stack(gap: 0, grow: 1, minW: "0", h: "100%", minH: "0", overflowY: Overflow.Auto) {

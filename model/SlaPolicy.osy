@@ -1,0 +1,51 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Organizations.ServicePlans;
+using Osysharp.ServiceHours;
+
+/// What an item is promised. The MOST SPECIFIC active policy whose every stated condition matches wins — Enterprise +
+/// Urgent beats Urgent beats the catch-all — and ties go to the lower `Position`. A condition left empty matches
+/// anything.
+public entity SlaPolicy {
+  [Required("Name the policy."), MaxLength(80)] string Name;
+  WorkPriority? Priority;
+  /// The tier of the item's organisation (its own, or the default tier when it has none).
+  OrganizationTier? Tier;
+  Queue? Queue;
+  [MaxLength(40)] string Channel = "";
+  [MaxLength(60)] string Segment = "";
+  [MaxLength(60)] string Kind = "";
+  /// Only items whose requester is a VIP of an organisation they belong to.
+  bool ForVip = false;
+  /// The hours its clocks run in. None: around the clock.
+  Osysharp.ServiceHours.ServiceHours? Hours;
+  /// Waiting on a third party pauses resolution too. Most desks keep it running — the requester still waits on us.
+  bool PauseWhileWaitingOnOthers = false;
+  /// The fraction of a budget at which a clock is "at risk".
+  double AtRiskAt = 0.75;
+  int Position = 0;
+  bool Active = true;
+  [ForeignKey(Policy)] SlaTarget[] Targets;
+  [ForeignKey(Policy)] SlaEscalation[] Escalations;
+  security {
+    allow read when WorksInbox;
+    // SECURITY-INVARIANT(inbox-service-levels-are-the-admins) — see Queue.
+    allow create, update, delete when AdministersInbox;
+  }
+
+  /// A policy's conditions in words — "Urgent · Enterprise · Billing" — or "every item" for the catch-all.
+  internal string ConditionsOf() {
+    var parts = new List<string>();
+    if (this.Priority != null) { parts.Add(this.Priority.Value.Label); }
+    if (this.Tier != null) { parts.Add(this.Tier.Name); }
+    if (this.Queue != null) { parts.Add(this.Queue.Name); }
+    if (this.Channel != "") { parts.Add("via " + this.Channel); }
+    if (this.Segment != "") { parts.Add(this.Segment); }
+    if (this.Kind != "") { parts.Add(this.Kind); }
+    if (this.ForVip) { parts.Add("VIPs"); }
+    return parts.Count == 0 ? "every item" : string.Join(" · ", parts);
+  }
+
+  /// The target `policy` sets for `metric`, or null.
+  internal TimeSpan? TargetOf(SlaMetric metric) { return ServiceLevels.TargetAmong(this.Targets.ToList(), metric); }
+}

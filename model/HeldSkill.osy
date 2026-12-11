@@ -1,0 +1,15 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+
+/// A person holds a skill, at a level: 1 basic · 2 working · 3 expert. Kept by leads.
+[Unique(Person, Skill, "They already hold that skill.")]
+public entity HeldSkill {
+  [Required] Principal Person;
+  [Required] RoutingSkill Skill;
+  int Level = 2;
+  security {
+    allow read when WorksInbox;
+    allow create, update, delete when LeadsInbox || AdministersInbox;
+  }
+}

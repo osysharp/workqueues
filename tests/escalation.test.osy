@@ -37,7 +37,7 @@ void at_risk_fires_once_at_the_policys_fraction() {
   TestClock.Set(new DateTime(2026, 6, 2, 0, 0, 0));                  // Tue 02:00 Stockholm; Enterprise runs 24/7
   runas (Ines) {
     var r = Ask("Orbit export broken", org: "Orbit Labs");           // first response 2h, resolution 12h, at risk at 0.75
-    Responded(r);                                                     // the first response is met: resolution remains
+    r.Responded();                                                     // the first response is met: resolution remains
     TestClock.Advance(TimeSpan.FromMinutes(539));                     // 8h59 of 12h
     Workflow.Settle(r);
     Assert.Null(ClockOf(r, SlaMetric.Resolution).AtRiskAt);
@@ -46,7 +46,7 @@ void at_risk_fires_once_at_the_policys_fraction() {
     Workflow.Settle(r);
     Assert.NotNull(ClockOf(r, SlaMetric.Resolution).AtRiskAt);
     Assert.Equal(SlaState.AtRisk, Request.Single(x => x.Id == r.Id).Sla);
-    Assert.Contains("Orbit export broken", Titles(Rows(BuiltInView.AtRisk)));
+    Assert.Contains("Orbit export broken", Titles(WorkDesk.ViewRows(BuiltInView.AtRisk)));
     TestClock.Advance(TimeSpan.FromHours(1));
     Workflow.Settle(r);
     Assert.Equal(1, ToldCount(r, "work-queues.promise-at-risk"));          // once
@@ -54,14 +54,14 @@ void at_risk_fires_once_at_the_policys_fraction() {
   runas (Ines) {                                                      // …and waiting pauses it, as it pauses the deadline
     TestClock.Set(new DateTime(2026, 6, 9, 0, 0, 0));
     var w = Ask("Orbit report waits", org: "Orbit Labs");
-    Responded(w);
+    w.Responded();
     TestClock.Advance(TimeSpan.FromHours(8));
-    WaitOn(w, WaitFor.Requester);
+    w.WaitOn(WaitFor.Requester);
     Workflow.Settle(w);
     TestClock.Advance(TimeSpan.FromDays(3));
     Workflow.Settle(w);
     Assert.Null(ClockOf(w, SlaMetric.Resolution).AtRiskAt);           // 8h accrued, however long it waited
-    RequesterWrote(w);
+    w.RequesterWrote();
     Workflow.Settle(w);
     TestClock.Advance(TimeSpan.FromMinutes(61));                      // 9h01 accrued
     Workflow.Settle(w);
@@ -93,12 +93,12 @@ void a_breach_escalates_to_the_next_level_and_rereads_the_policy() {
     Assert.Equal(2, up.ToLevel);
     Assert.Equal(SlaMetric.FirstResponse, up.Metric);
     Assert.Null(up.By);                                               // a promise did it
-    Assert.Equal(HandoverReason.Escalated, TrailOf(r).Last().Reason);
-    Assert.Equal("Escalated to Tier 2 (L2) — First response was missed.", Said(TrailOf(r).Last()));
+    Assert.Equal(HandoverReason.Escalated, WorkHolding.HandoverTrail(r).Last().Reason);
+    Assert.Equal("Escalated to Tier 2 (L2) — First response was missed.", Said(WorkHolding.HandoverTrail(r).Last()));
   }
   runas (Ines) {                                                      // escalated by hand, with a reason
     var top = Ask("Already at the top", queue: "Billing");
-    Assert.Throws<ValidationException>(() => EscalateWork(top, "No next level"));
+    Assert.Throws<ValidationException>(() => ServiceLevels.EscalateWork(top, "No next level"));
   }
 }
 
@@ -107,8 +107,8 @@ void an_escalated_item_keeps_its_holder_only_when_they_are_in_the_new_queue() {
   runas (Ada) { SecondLevel(); }
   runas (Lena) {
     var hers = Ask("Gateway timeouts");
-    TakeWork(hers);
-    EscalateWork(hers, "Needs a network engineer");
+    WorkHolding.TakeWork(hers);
+    ServiceLevels.EscalateWork(hers, "Needs a network engineer");
     Workflow.Settle(hers);
     Assert.Equal("Tier 2", Request.Single(x => x.Id == hers.Id).Queue!.Name);
     Assert.Equal("Lena", HolderOf(hers));                             // she is in Tier 2: she keeps it
@@ -116,15 +116,15 @@ void an_escalated_item_keeps_its_holder_only_when_they_are_in_the_new_queue() {
   }
   runas (Ines) {
     var mine = Ask("Certificate expired");
-    TakeWork(mine);
-    EscalateWork(mine, "Beyond me");
+    WorkHolding.TakeWork(mine);
+    ServiceLevels.EscalateWork(mine, "Beyond me");
     Workflow.Settle(mine);
   }
   runas (Lena) {
     var r = Request.Single(x => x.Title == "Certificate expired");
     Assert.Equal("Tier 2", r.Queue!.Name);
     Assert.Equal("Nobody", HolderOf(r));                              // Ines is not in Tier 2: it waits for Tier 2
-    Assert.Equal("Escalated to Tier 2 (L2) — Beyond me. Ines is not in Tier 2, so it is unheld.", Said(TrailOf(r).Last()));
+    Assert.Equal("Escalated to Tier 2 (L2) — Beyond me. Ines is not in Tier 2, so it is unheld.", Said(WorkHolding.HandoverTrail(r).Last()));
   }
 }
 
@@ -134,16 +134,16 @@ void escalation_actions_fire_once_per_clock_cycle() {
   runas (Ada) { OnMoment("Enterprise", SlaMetric.NextResponse, SlaMoment.AtRisk, SlaAction.TellHolder); }
   runas (Ines) {
     var r = Ask("Orbit sync drops rows", org: "Orbit Labs");          // next response within 4h, at risk at 3h
-    TakeWork(r);
-    Responded(r);
-    RequesterWrote(r);                                                // cycle 1
+    WorkHolding.TakeWork(r);
+    r.Responded();
+    r.RequesterWrote();                                                // cycle 1
     TestClock.Advance(TimeSpan.FromMinutes(181));
     Workflow.Settle(r);
     TestClock.Advance(TimeSpan.FromMinutes(30));
     Workflow.Settle(r);
     Assert.Equal(1, ToldCount(r, "notify:Ines"));                     // once in the cycle
-    Responded(r);
-    RequesterWrote(r);                                                // cycle 2
+    r.Responded();
+    r.RequesterWrote();                                                // cycle 2
     Workflow.Settle(r);
     TestClock.Advance(TimeSpan.FromMinutes(181));
     Workflow.Settle(r);
@@ -167,8 +167,8 @@ void the_escalation_actions_do_what_they_say() {
     var raised = Request.Single(x => x.Id == r.Id);
     Assert.Equal(WorkPriority.High, raised.Priority);                 // one step up — and the promise read again
     Assert.Equal("Standard", raised.Policy!.Name);                    // (no policy is keyed by High)
-    Responded(r);
-    Prioritise(r, WorkPriority.Urgent);                               // Urgent: resolution within 8 business hours
+    r.Responded();
+    WorkHolding.Prioritise(r, WorkPriority.Urgent);                               // Urgent: resolution within 8 business hours
     Workflow.Settle(r);
     TestClock.Advance(TimeSpan.FromHours(30));                        // well past it, in business hours
     Workflow.Settle(r);
@@ -176,6 +176,6 @@ void the_escalation_actions_do_what_they_say() {
   runas (Lena) {
     var moved = Request.Single(x => x.Title == "Invoice export blank");
     Assert.Equal("Billing", moved.Queue!.Name);                       // the breach moved it
-    Assert.Equal(HandoverReason.Moved, TrailOf(moved).Last().Reason);
+    Assert.Equal(HandoverReason.Moved, WorkHolding.HandoverTrail(moved).Last().Reason);
   }
 }

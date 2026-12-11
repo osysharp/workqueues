@@ -1,0 +1,97 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+
+/// Time away. Its `AbsenceFlow` hands the person's work over at `From` and brings them back at `Until`.
+public entity Absence {
+  [Required] Principal Person;
+  DateTime From;
+  DateTime Until;
+  /// Who takes their work while they are away; none: their availability's cover, else the queue.
+  Principal? CoveredBy;
+  [MaxLength(120)] string Reason = "";
+  AbsenceState State;                                  // no default — AbsenceFlow owns it
+  security {
+    allow read when WorksInbox;
+    // SECURITY-INVARIANT(inbox-only-you-or-a-lead-set-your-availability) — time away, and who covers it, is yours or a
+    // lead's to say. Guarded by tests/security.test.osy `nobody_but_you_or_a_lead_marks_you_away_or_names_your_cover`.
+    allow create, update when WorksInbox || LeadsInbox where Person == user;
+    allow create, update when LeadsInbox;
+    allow delete when LeadsInbox;
+  }
+
+  internal TimeSpan TillStart() {
+    var left = this.From - DurableClock.UtcNow;
+    return left < TimeSpan.Zero ? TimeSpan.Zero : left;
+  }
+
+  internal TimeSpan TillEnd() {
+    var left = this.Until - DurableClock.UtcNow;
+    return left < TimeSpan.Zero ? TimeSpan.Zero : left;
+  }
+
+  /// The absence began: each held item goes by its queue's `OnAway` rule — kept, to the cover (when the cover may hold
+  /// it), or back to the queue — and what is offered to the person falls through.
+  [SuppressWarning("cost-unbounded-read")]   // one person's held and offered work, which their capacity bounds
+  internal void HandOver() {
+    var person = this.Person;
+    var cover = this.CoveredBy != null ? this.CoveredBy : TeamPresence.CoverOfAvailability(person);
+    foreach (var item in WorkItem.Where(w => w.Assignee == person && w.Handling != Handling.Done
+        && w.Handling != Handling.Closed && w.Handling != Handling.Cancelled).Include(w => w.Queue).ToList()) {
+      if (item.Queue == null || item.Queue.OnAway == AwayRule.Keep) { continue; }
+      // SECURITY-INVARIANT(inbox-cover-grants-no-access): work goes to cover ONLY when the cover may hold it — a
+      // restricted item, or one needing a skill the cover lacks, goes back to its queue instead; cover is never a way
+      // into work somebody may not hold. Guarded by tests/security.test.osy `cover_hands_work_only_to_someone_who_may_hold_it`.
+      if (item.Queue.OnAway == AwayRule.ToCover && cover != null && MayHold(cover!, item)) {
+        TeamPresence.HandToCover(item, cover!, HandoverReason.Cover, this.Until);
+      } else {
+        item.Assignee = null;
+        // Released by nobody, with the date they are back: "Ines is away until … — back to Billing."
+        var back = new Handover { Item = item, Step = WorkHolding.NextStep(item), From = person, FromQueue = item.Queue, ToQueue = item.Queue,
+                                    Reason = HandoverReason.Released, Until = this.Until, At = DurableClock.UtcNow };
+        Raise(new HolderChanged { Item = item, Step = back.StepOf() });
+        WorkHolding.Distribute(item, null, person.Id);
+      }
+    }
+    foreach (var item in WorkItem.Where(w => w.OfferedTo == person).ToList()) {
+      WorkRouting.Withdraw(item, Unavailability.Away, this.Until);
+    }
+  }
+
+  /// The absence is over: the person is given work again. What cover took stays with the cover.
+  internal void BackFrom() { WorkRouting.Refill(this.Person); }
+
+  /// Does `u` act for `p` — is it `p`, or is `u` covering for `p` while `p` is away? What delegation reads, ALWAYS beside
+  /// the app's own rule: `Candidates = u => ActsFor(u, this.Item.Approver) && u != this.Item.Requester`.
+  public policy ActsFor(Principal u, Principal? p) =>
+    p != null && (u == p
+      || Absence.Any(a => a.Person == p && a.CoveredBy == u && a.State == AbsenceState.Away)
+      || Availability.Any(a => a.Person == p && a.Status == Presence.Away && a.CoveredBy == u));
+}
+
+/// One absence's life: it waits for `From`, hands the work over, waits for `Until`, and brings the person back.
+public workflow AbsenceFlow {
+  Tracks    = Absence.State;
+  Autostart = true;
+  Initial   = Planned;
+
+  /// Back early — or, before it starts, called off. The person's own, or a lead's.
+  [Authorize(u => u == this.Item.Person || LeadsInbox)]
+  event End();
+
+  state Planned {
+    // Starting now: away at once, in the same step that recorded it.
+    enter { if (this.Item.From <= DurableClock.UtcNow) { goto Away; } }
+    Expire { Within = this.Item.TillStart(); Accrues = false; }
+    on Expire { goto Away; }
+    on End { goto Cancelled; }
+  }
+  state Away {
+    enter { this.Item.HandOver(); }
+    Expire { Within = this.Item.TillEnd(); Accrues = false; }
+    on Expire { goto Over; }
+    on End { goto Over; }
+  }
+  terminal success Over { enter { this.Item.BackFrom(); } }
+  terminal cancel Cancelled { }
+}

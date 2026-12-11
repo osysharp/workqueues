@@ -1,0 +1,15 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+using Osysharp.Organizations;
+using Osysharp.Organizations.ServicePlans;
+
+/// May `p` hold `item`? They are an active member of the queue it waits in — or on the account team of the item's
+/// organisation, when its queue is not restricted (the one exception: the account's own people work its items wherever
+/// they wait) — and they hold every skill it REQUIRES. Every path that puts an item on a person — take, hand-on,
+/// routing, refill, offer, cover, escalation — asks this.
+policy MayHold(Principal p, WorkItem item) =>
+  (QueueMember.Any(m => m.Queue == item.Queue && m.Member == p && m.Active)
+   || (item.Organization != null && item.Queue != null && !item.Queue.Restricted
+       && AccountTeamMember.Any(t => t.Organization == item.Organization && t.Member == p)))
+  && !NeededSkill.Any(n => n.Item == item && n.Required && !HeldSkill.Any(h => h.Person == p && h.Skill == n.Skill));

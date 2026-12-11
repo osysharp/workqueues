@@ -1,0 +1,24 @@
+namespace Osysharp.WorkQueues;
+
+/// How the app's inbox works — `app.Inbox = new InboxSetup { … }`. Every field has a default, so an app that states
+/// nothing has a working inbox with one queue.
+[AppSetting("Inbox")]
+public class InboxSetup {
+  /// May an agent hand an item to a colleague, or take one a colleague holds? Leads always may. The target must be
+  /// able to hold it either way.
+  public bool AgentsHandOn = true;
+  /// The queue an item lands in when nothing names one — made on first use.
+  public string DefaultQueue = "General";
+  /// Offer an organisation's items to its account team first — owner, backup, pod — before the queue hands them out.
+  public bool AccountRouting = true;
+  /// An escalated item stays with its holder when they are a member at the new level; false: it is always routed again.
+  public bool KeepHolderOnEscalation = true;
+  /// Where an item goes and what it needs, in the app's own terms — override `QueueFor`, `SkillsFor`, `Routed`.
+  public InboxRouting Routing = new InboxRouting();
+  /// The app's own filter for a saved view ("tag:refund") — override `Narrow`.
+  public InboxViews Views = new InboxViews();
+  /// The app's words for the three promises.
+  public InboxWords Words = new InboxWords();
+  /// The kinds of link its items may have — "Duplicate of", "Caused by" (Links.osy). None: nothing is linked.
+  public InboxLinks Links = new InboxLinks();
+}

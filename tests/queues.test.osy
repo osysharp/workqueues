@@ -70,7 +70,7 @@ void an_item_lands_in_the_queue_its_first_matching_rule_names() {
   runas (Lena) {
     var refund = Ask("Refund for INVOICE 42");
     Assert.Equal("Billing", refund.Queue!.Name);                     // the FIRST match names the queue — the next one never runs
-    var routed = TrailOf(refund)[0];
+    var routed = WorkHolding.HandoverTrail(refund)[0];
     Assert.Equal(HandoverReason.Rule, routed.Reason);
     Assert.Equal("Money words", routed.Rule!.Name);
     Assert.Equal("Arrived in Billing — rule “Money words”.", Said(routed));
@@ -82,7 +82,7 @@ void an_item_lands_in_the_queue_its_first_matching_rule_names() {
 
     var other = Ask("Printer offline");                               // no rule: the default queue
     Assert.Equal("Support", other.Queue!.Name);
-    Assert.Equal(HandoverReason.Arrived, TrailOf(other)[0].Reason);
+    Assert.Equal(HandoverReason.Arrived, WorkHolding.HandoverTrail(other)[0].Reason);
 
     var chat = new Request { Title = "Hi there", Channel = "chat", Organization = CompanyNamed("Larkspur") };
     Workflow.Settle(chat);
@@ -98,7 +98,7 @@ void an_item_lands_in_the_queue_its_first_matching_rule_names() {
 void an_item_the_app_names_a_queue_for_lands_there() {
   var r = Ask("Refund twice", queue: "Billing");
   Assert.Equal("Billing", r.Queue!.Name);
-  Assert.Equal("Billing", TrailOf(r)[0].ToQueue!.Name);
+  Assert.Equal("Billing", WorkHolding.HandoverTrail(r)[0].ToQueue!.Name);
 }
 
 [Test(Desk)]
@@ -107,47 +107,47 @@ void the_views_hold_what_their_names_say() {
   var ids = new List<Guid>();
   runas (Ines) {
     var mine = Ask("Mine");
-    TakeWork(mine);
+    WorkHolding.TakeWork(mine);
     var pooled = Ask("Pooled");
     var rahuls = Ask("Rahul's");
     var waiting = Ask("Waiting on them");
-    TakeWork(waiting);
-    Responded(waiting);
-    WaitOn(waiting, WaitFor.Requester);
+    WorkHolding.TakeWork(waiting);
+    waiting.Responded();
+    waiting.WaitOn(WaitFor.Requester);
     var done = Ask("Done");
-    Responded(done);
-    WorkDone(done);
+    done.Responded();
+    done.FinishWork();
     TestClock.Advance(TimeSpan.FromHours(7));                         // the Standard 8h first response: at risk at 6h
     Workflow.Settle(mine); Workflow.Settle(pooled); Workflow.Settle(rahuls); Workflow.Settle(waiting); Workflow.Settle(done);
     ids.Add(rahuls.Id);
   }
-  runas (Rahul) { TakeWork(Request.Single(x => x.Id == ids[0])); }
+  runas (Rahul) { WorkHolding.TakeWork(Request.Single(x => x.Id == ids[0])); }
   runas (Ines) {
-    Assert.Equal("Mine, Waiting on them", Titles(Rows(BuiltInView.Mine)));
-    Assert.Equal("Pooled", Titles(Rows(BuiltInView.Unassigned)));
-    Assert.Equal("Mine, Pooled, Rahul's", Titles(Rows(BuiltInView.Open)));
-    Assert.Equal("Waiting on them", Titles(Rows(BuiltInView.Waiting)));
-    Assert.Equal("Done", Titles(Rows(BuiltInView.Done)));
-    Assert.Equal("Mine, Pooled, Rahul's", Titles(Rows(BuiltInView.AtRisk)));    // waiting pauses; done is done
-    Assert.Equal("", Titles(Rows(BuiltInView.Offered)));
-    Assert.Equal("Mine, Pooled, Rahul's, Waiting on them", Titles(RowsIn(QueueOf("Support"))));
+    Assert.Equal("Mine, Waiting on them", Titles(WorkDesk.ViewRows(BuiltInView.Mine)));
+    Assert.Equal("Pooled", Titles(WorkDesk.ViewRows(BuiltInView.Unassigned)));
+    Assert.Equal("Mine, Pooled, Rahul's", Titles(WorkDesk.ViewRows(BuiltInView.Open)));
+    Assert.Equal("Waiting on them", Titles(WorkDesk.ViewRows(BuiltInView.Waiting)));
+    Assert.Equal("Done", Titles(WorkDesk.ViewRows(BuiltInView.Done)));
+    Assert.Equal("Mine, Pooled, Rahul's", Titles(WorkDesk.ViewRows(BuiltInView.AtRisk)));    // waiting pauses; done is done
+    Assert.Equal("", Titles(WorkDesk.ViewRows(BuiltInView.Offered)));
+    Assert.Equal("Mine, Pooled, Rahul's, Waiting on them", Titles(QueueOf("Support").RowsIn()));
   }
 }
 
 [Test(Desk)]
 void every_count_agrees_with_the_list_it_counts() {
   runas (Ines) {
-    var a = Ask("One"); TakeWork(a);
+    var a = Ask("One"); WorkHolding.TakeWork(a);
     var b = Ask("Two");
-    var c = Ask("Three"); Responded(c); WaitOn(c, WaitFor.Others);
-    var d = Ask("Four"); Responded(d); WorkDone(d);
+    var c = Ask("Three"); c.Responded(); c.WaitOn(WaitFor.Others);
+    var d = Ask("Four"); d.Responded(); d.FinishWork();
     Workflow.Settle(a); Workflow.Settle(b); Workflow.Settle(c); Workflow.Settle(d);
   }
   runas (Lena) { Ask("Five", queue: "Billing"); Ask("Six", queue: "Security"); }
   runas (Ines) { Assert.Equal("", Disagreements()); }
   runas (Lena) { Assert.Equal("", Disagreements()); }
   runas (Ada) { Assert.Equal("", Disagreements()); }
-  runas (Ada) { Assert.Equal(1, Counts().Queues.Single(q => q.Name == "Security").Open); }   // an admin sees every queue
+  runas (Ada) { Assert.Equal(1, WorkDesk.Counts().Queues.Single(q => q.Name == "Security").Open); }   // an admin sees every queue
 }
 
 [Test(Desk)]
@@ -167,26 +167,26 @@ void a_saved_view_filters_by_queue_tier_priority_language_and_the_apps_own_filte
     var spanish = new InboxView { Name = "Spanish", Owner = me, Language = "es" };
     var refunds = new InboxView { Name = "Refunds", Owner = me, AppFilter = "says:refund" };
     var billing = new InboxView { Name = "Billing", Owner = me, Queue = QueueOf("Billing") };
-    Assert.Equal("Orbit, low, Spanish, Orbit, urgent", Titles(RowsOf(tier)));
-    Assert.Equal("Orbit, urgent", Titles(RowsOf(urgent)));
-    Assert.Equal("Orbit, low, Spanish", Titles(RowsOf(spanish)));
-    Assert.Equal("Says refund", Titles(RowsOf(refunds)));
-    Assert.Equal("Billing, normal", Titles(RowsOf(billing)));
+    Assert.Equal("Orbit, low, Spanish, Orbit, urgent", Titles(tier.RowsOf()));
+    Assert.Equal("Orbit, urgent", Titles(urgent.RowsOf()));
+    Assert.Equal("Orbit, low, Spanish", Titles(spanish.RowsOf()));
+    Assert.Equal("Says refund", Titles(refunds.RowsOf()));
+    Assert.Equal("Billing, normal", Titles(billing.RowsOf()));
   }
 }
 
 /// Where the rail's counts and the lists they count disagree, for the viewer — "" when they agree.
 string Disagreements() {
-  var counts = Counts();
+  var counts = WorkDesk.Counts();
   var found = "";
-  if (Rows(BuiltInView.Mine).Count != counts.Mine) { found = found + "Mine "; }
-  if (Rows(BuiltInView.Unassigned).Count != counts.Unassigned) { found = found + "Unassigned "; }
-  if (Rows(BuiltInView.Open).Count != counts.Open) { found = found + "Open "; }
-  if (Rows(BuiltInView.AtRisk).Count != counts.AtRisk) { found = found + "AtRisk "; }
-  if (Rows(BuiltInView.Waiting).Count != counts.Waiting) { found = found + "Waiting "; }
-  if (Rows(BuiltInView.Done).Count != counts.Done) { found = found + "Done "; }
+  if (WorkDesk.ViewRows(BuiltInView.Mine).Count != counts.Mine) { found = found + "Mine "; }
+  if (WorkDesk.ViewRows(BuiltInView.Unassigned).Count != counts.Unassigned) { found = found + "Unassigned "; }
+  if (WorkDesk.ViewRows(BuiltInView.Open).Count != counts.Open) { found = found + "Open "; }
+  if (WorkDesk.ViewRows(BuiltInView.AtRisk).Count != counts.AtRisk) { found = found + "AtRisk "; }
+  if (WorkDesk.ViewRows(BuiltInView.Waiting).Count != counts.Waiting) { found = found + "Waiting "; }
+  if (WorkDesk.ViewRows(BuiltInView.Done).Count != counts.Done) { found = found + "Done "; }
   foreach (var q in counts.Queues) {
-    var open = RowsIn(Queue.Single(x => x.Id == q.Queue)).Count(r => r.Handling == Handling.New
+    var open = Queue.Single(x => x.Id == q.Queue).RowsIn().Count(r => r.Handling == Handling.New
       || r.Handling == Handling.Owed || r.Handling == Handling.Answered);
     if (open != q.Open) { found = found + q.Name + " "; }
   }

@@ -1,0 +1,69 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+
+/// SKILLS AND LANGUAGES — what work can need, and who holds it (with a level). A required skill limits who may hold an
+/// item; a preferred one, and the item's language, rank who is given it first.
+[Composable]
+public component SkillSettings() {
+  live var admin = AdministersInbox;
+  live var lead = LeadsInbox;
+  [SuppressWarning("ui-page-query-without-a-take")]   // edited in place: a new row joins only an every-row list; configuration, a handful by design
+  live var skills = RoutingSkill.OrderBy(s => s.Kind).ThenBy(s => s.Name).ToList();
+  [SuppressWarning("ui-page-query-without-a-take")]   // edited in place: a new row joins only an every-row list; configuration, a handful by design
+  live var held = HeldSkill.Include(h => h.Person).Include(h => h.Skill).OrderBy(h => h.Person.DisplayName).ToList();
+  live var workers = Principal.Where(p => QueueMember.Any(m => m.Member == p)).OrderBy(p => p.DisplayName).Take(500).ToList();
+
+  action AddSkill() { UnitOfWork.Mark("Add a skill"); new RoutingSkill { Name = "New skill" }; }
+  action AddLanguage() { UnitOfWork.Mark("Add a language"); new RoutingSkill { Name = "New language", Kind = SkillKind.Language }; }
+  Principal? picked = null;
+  string problem = "";
+  action Give(RoutingSkill s) {
+    problem = "";
+    if (picked == null) { problem = "Choose somebody to give it to."; return; }
+    if (held.Any(h => h.Skill.Id == s.Id && h.Person.Id == picked.Id)) { problem = picked.DisplayName + " already has " + s.Name + "."; return; }
+    UnitOfWork.Mark("Give " + s.Name + " to " + picked.DisplayName);
+    new HeldSkill { Skill = s, Person = picked };
+    picked = null;
+  }
+  action Take(HeldSkill h) { UnitOfWork.Mark("Take " + h.Skill.Name + " from " + h.Person.DisplayName); h.Delete(); }
+
+  render {
+    SettingsPage("Skills and languages", description: "What work can need, and who has it. A rule or the app says what an item needs; the inbox gives it to somebody who has it.") {
+      foreach (var s in skills) {
+        SettingsSection(s.Name, description: s.Kind == SkillKind.Language ? "A language" + (s.Code != "" ? " — " + s.Code : "") : "A skill",
+                        locked: !admin && !lead, lockedBecause: "Only inbox admins change skills; leads change who holds them.") {
+          Row(gap: 3, align: Align.End, wrap: Wrapping.Wrap) {
+            Stack(grow: 1, minW: "180px") { Field("Name", value: s.Name, disabled: !admin); }
+            if (s.Kind == SkillKind.Language) { Stack(w: "120px") { Field("Code", value: s.Code, placeholder: "es", disabled: !admin); } }
+          }
+          Stack(gap: 0, role: UiRole.List, label: "Who has " + s.Name) {
+            foreach (var h in held.Where(x => x.Skill.Id == s.Id)) {
+              Row(gap: 3, align: Align.Center, py: 1, borderBW: 1, border: Colors.Border, role: UiRole.ListItem, label: h.Person.DisplayName) {
+                Avatar(DeskWording.InitialsOf(h.Person.DisplayName), size: Size.Sm);
+                Text(h.Person.DisplayName, grow: 1);
+                Stack(w: "96px") { NumberField("Level", value: h.Level, min: 1, max: 5); }
+                IconButton("Take " + s.Name + " from " + h.Person.DisplayName, () => Take(h), tone: Tone.Ghost, size: Size.Sm) { Icon(Icons.Close); }
+              }
+            }
+          }
+          Row(gap: 2, align: Align.End, wrap: Wrapping.Wrap) {
+            Stack(minW: "220px") {
+              Dropdown("Give it to", value: picked, options: workers.Where(p => !held.Any(h => h.Skill.Id == s.Id && h.Person.Id == p.Id)).ToArray(),
+                       placeholder: "Somebody on the team") { p => Text(p.DisplayName); }
+            }
+            Button("Give", onPress: () => Give(s), tone: Tone.Ghost, size: Size.Sm, announceAs: "Give " + s.Name + " to the chosen person");
+          }
+        }
+      }
+      if (problem != "") { Alert(problem, tone: Tone.Warning); }
+      if (admin) {
+        Row(gap: 2) {
+          Button("Add a skill", onPress: AddSkill, tone: Tone.Ghost, size: Size.Sm);
+          Button("Add a language", onPress: AddLanguage, tone: Tone.Ghost, size: Size.Sm);
+        }
+      }
+      SaveBar(saved: "Skills saved.");
+    }
+  }
+}

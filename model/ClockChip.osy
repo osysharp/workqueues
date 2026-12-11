@@ -1,0 +1,39 @@
+namespace Osysharp.WorkQueues;
+
+/// One promise as a chip — see `ItemClocks`.
+[Composable]
+internal component ClockChip(SlaClock c, string word, TimeSpan left) {
+  live var running = c.Outcome == ClockOutcome.Running && c.RunningSince != null;
+  live var total = c.Target.TotalSeconds <= 0.0 ? 1.0 : c.Target.TotalSeconds;
+  live var pct = Math.Max(0, Math.Min(100, Convert.ToInt(left.TotalSeconds * 100.0 / total)));
+  live var late = c.BreachedAt != null || left.TotalSeconds < 0.0;
+  live var risky = !late && (c.AtRiskAt != null || left.TotalSeconds < total * 0.25);
+  render {
+    Stack(gap: "3px", px: 2, py: 1, rounded: Radius.Md, bg: Colors.Sunken, borderW: 1,
+          border: late && c.Outcome == ClockOutcome.Running ? Colors.Danger : Colors.Border, minW: "136px",
+          label: word + ": " + c.Words(left)) {
+      Row(gap: 2, align: Align.Center) {
+        // Kept: a check that draws itself — the figure beside it says "met", so the tick carries no word of its own.
+        if (c.Outcome == ClockOutcome.Met) {
+          Box(animation: KitDraw, display: Display.InlineFlex, decorative: true) { Icon(Icons.Check, size: 12, color: Colors.Success); }
+        }
+        else if (c.Outcome == ClockOutcome.Running && !running) { Icon(Icons.Pause, size: 12, color: Colors.Waiting); }
+        else if (c.Outcome == ClockOutcome.Running) { Lamp(tone: late ? Tone.Danger : (risky ? Tone.Warning : Tone.Default)); }
+        Text(word, fontSize: FontSize.Caption, color: Colors.TextMuted, whiteSpace: WhiteSpace.Nowrap);
+        Spacer();
+        Text(c.Figure(left), fontFamily: Font.Mono, fontSize: FontSize.Caption, fontVariant: FontVariant.TabularNums,
+             whiteSpace: WhiteSpace.Nowrap,
+             color: c.Outcome == ClockOutcome.Met ? Colors.Success
+               : (late ? Colors.Danger : (risky ? Colors.Warning : (running ? Colors.OnSurface : Colors.Waiting))));
+      }
+      if (c.Outcome == ClockOutcome.Running) {
+        // The meter SHORTENS as the time goes — continuously, through the floor's slow transition; its colour steps at
+        // the quarter and at the breach, and never flashes.
+        Box(h: "3px", rounded: Radius.Pill, bg: Colors.Muted, overflow: Overflow.Hidden, decorative: true) {
+          Box(h: "100%", w: pct + "%", rounded: Radius.Pill, transition: Motion.Slow,
+              bg: late ? Colors.Danger : (risky ? Colors.Warning : (running ? Colors.Primary : Colors.Waiting))) { }
+        }
+      }
+    }
+  }
+}

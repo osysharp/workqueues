@@ -1,0 +1,26 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+
+/// Who works a queue. Only a member may hold its items (`MayHold`), and only a member sees a restricted queue's.
+///
+/// `[ConcurrencyCheck]`: every item a queue hands a member stamps their `LastGivenAt`, so two items handed out in the
+/// same instant to the same person meet here — the later one is routed again, with the first one counted.
+[Unique(Queue, Member, "They are already in that queue.")]
+[ConcurrencyCheck]
+public entity QueueMember {
+  [Required] Queue Queue;
+  [Required] Principal Member;
+  /// Their ceiling in this queue; none: the queue's default.
+  int? Capacity;
+  /// Paused without losing the row: not given work, and not counted a member.
+  bool Active = true;
+  /// When the queue last gave them an item — whose turn it is in a round robin (the longest ago goes next), and the
+  /// tie-break of least loaded. Written by the run; strictly increasing within a queue, so two items given out in
+  /// one instant still take turns.
+  DateTime? LastGivenAt;
+  security {
+    allow read when WorksInbox;
+    allow create, update, delete when AdministersInbox || LeadsInbox;
+  }
+}

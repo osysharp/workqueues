@@ -3,10 +3,10 @@
 // An app's item joins the inbox by deriving from `WorkItem` (`Ticket : WorkItem`, `PurchaseRequest : WorkItem`,
 // `Lead : WorkItem`). The app keeps what the item IS — its own states, its fields, its guards. It tells the kit four facts
 // as they happen, and the kit keeps the time:
-//     Responded(item)                 we answered the requester
-//     RequesterWrote(item)            they wrote
-//     WaitOn(item, WaitFor.Requester) we are waiting on someone (… WaitFor.Others, WaitFor.Pause) — ResumeWork(item) ends it
-//     WorkDone(item)                  it is done (ReopenWork / CloseWork / CancelWork)
+//     item.Responded()                 we answered the requester
+//     item.RequesterWrote()            they wrote
+//     item.WaitOn(WaitFor.Requester)   we are waiting on someone (… WaitFor.Others, WaitFor.Pause) — item.ResumeWork() ends it
+//     item.FinishWork()                it is done (item.ReopenWork / item.CloseWork / item.CancelWork)
 //
 // THE KIT OWNS: the item's `Handling` phase (one durable `WorkHandling` run per item, of ANY subtype — beside the app's
 // own lifecycle run, if it has one); the promise (`SlaPolicy` chosen by the item's priority, tier, queue, channel,
@@ -27,8 +27,9 @@
 //
 // Docs: osy docs workflow-inbox-kit · osy docs security-inbox-kit.
 package Osysharp.WorkQueues {
-  version "1.9.0";
+  version "2.0.0";
   minPlatform "0.29.3";
+  layout "Osysharp.WorkQueues" members;
   summary     "work queues, who holds what, and the service levels promised on it, over any item an app derives from WorkItem — and typed links between items, of kinds the app declares — with the screens a team works it from.";
   model "model/**/*.osy";
   // The personal data its own fields hold (`[Classification(Personal.X)]`): an app maps a level onto its own

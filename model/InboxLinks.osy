@@ -1,0 +1,7 @@
+namespace Osysharp.WorkQueues;
+
+/// The kinds of link the app's items may have — `app.Inbox = new InboxSetup { Links = new DeskLinks() }`, overriding
+/// `Kinds`. Default: none, and nothing can be linked.
+public class InboxLinks {
+  public virtual List<LinkKind> Kinds() { return new List<LinkKind>(); }
+}

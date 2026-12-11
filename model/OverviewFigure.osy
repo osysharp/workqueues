@@ -1,0 +1,18 @@
+namespace Osysharp.WorkQueues;
+
+/// One figure of the overview — a count in mono, and its word under it. Coloured only while it is not zero: a desk
+/// with nothing late shows a quiet 0, not a red one.
+[Composable]
+internal component OverviewFigure(int n, string word, Tone tone, bool last = false) {
+  render {
+    Stack(gap: "2px", grow: 1, basis: "0", minW: "0", px: 3, py: 3, borderRW: last ? 0 : 1, border: Colors.Border,
+          role: UiRole.ListItem, label: n + " " + word) {
+      Text(n.ToString(), fontFamily: Font.Mono, fontSize: FontSize.Heading, fontVariant: FontVariant.TabularNums,
+           fontWeight: FontWeight.Medium, animation: KitNudge, animationKey: n,
+           color: n == 0 ? Colors.TextMuted
+             : tone == Tone.Danger ? Colors.Danger : (tone == Tone.Warning ? Colors.Warning
+             : (tone == Tone.Primary ? Colors.Primary : Colors.Waiting)));
+      Text(word, fontSize: FontSize.Caption, color: Colors.TextMuted, whiteSpace: WhiteSpace.Nowrap);
+    }
+  }
+}

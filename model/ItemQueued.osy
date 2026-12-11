@@ -1,0 +1,10 @@
+namespace Osysharp.WorkQueues;
+
+/// It landed in a queue — the default one, the one its account falls through to, or the one a routing rule named.
+/// Every arrival raises it; it is bookkeeping, so hear `ItemRouted` for "a rule put it there".
+[Event("It lands in a queue")]
+public sealed class ItemQueued {
+  public WorkItem Item;
+  public InboxStep Step;
+  public override string Sentence() { return DeskWording.InboxStepWords(Step); }
+}

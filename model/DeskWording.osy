@@ -1,0 +1,426 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Organizations;
+
+/// How the desk says things: the words, tones and marks the screens draw.
+public static class DeskWording {
+  /// What a bulk change did, as one sentence: "Moved 4. 2 could not be: …".
+  internal static string BulkSentence(BulkResult r, string verb) {
+    var s = verb + " " + r.Moved + ".";
+    if (r.NotMoved.Count == 0) { return s; }
+    return s + " " + r.NotMoved.Count + " could not be — " + string.Join("; ", r.NotMoved) ;
+  }
+
+  /// What `e` says to the PERSON IT NAMES — the one offered it, the cover handed it, the holder or a lead told of a promise
+  /// — in their language: "Offered to you.", "Handed to you — Ines is away until Mon 8 Jun 06:00 UTC.", "First response
+  /// is at risk.", "Nobody has picked it up in Billing — it has waited more than 30 minutes." Any other event says its own
+  /// sentence. The item's own line is the app's to show beside it (its title as it is now).
+  public static string InboxNotice(Event e) {
+    if (e is ItemOffered offered) { return WorkRouting.OfferedNotice(offered.Step); }
+    if (e is HolderChanged handed) { return WorkHolding.HandedNotice(handed.Step); }
+    if (e is PromiseToldToHolder holder) { return ServiceLevels.PromiseNotice(holder.Metric, holder.Moment) ?? e.Sentence(); }
+    if (e is PromiseToldToLeads leads) { return ServiceLevels.PromiseNotice(leads.Metric, leads.Moment) ?? e.Sentence(); }
+    return e.Sentence();
+  }
+
+  /// The words for an account step — "account owner", "backup", "account team".
+  internal static string StepWord(HandoverReason step) {
+    if (step == HandoverReason.AccountOwner) { return "account owner"; }
+    if (step == HandoverReason.AccountBackup) { return "backup"; }
+    return "account team";
+  }
+
+  /// An instant as a person reads it on the trail — "Mon 8 Jun 06:00 UTC", in their language.
+  internal static string When(DateTime at) { return $"{at:ddd d MMM HH:mm} UTC"; }
+
+  /// Why somebody could not take it, as the start of a sentence — "Ines is away until Mon 8 Jun 06:00 UTC".
+  internal static string Unavailable(string who, Unavailability? because, DateTime? until) {
+    var name = who == "" ? "Somebody" : who;
+    if (because == Unavailability.Away && until != null) { return $"{name} is away until {When(until.Value)}"; }
+    if (because == Unavailability.Away) { return $"{name} is away"; }
+    if (because == Unavailability.Busy) { return $"{name} is busy"; }
+    if (because == Unavailability.Offline) { return $"{name} is offline"; }
+    if (because == Unavailability.OffShift) { return $"{name} is off shift"; }
+    if (because == Unavailability.AtCapacity) { return $"{name} is at capacity"; }
+    return $"{name} may not hold it";
+  }
+
+  /// What a step of the trail says to whoever is reading — "Arrived in Billing — rule “Billing words”.", "Ines took it.",
+  /// "Moved to Billing by Rahul." The one place the trail is put into words: the trail on screen and every step's event
+  /// read it here.
+  public static string InboxStepWords(InboxStep happened) {
+    var to = happened.To != "" ? happened.To : "nobody";
+    var from = happened.From != "" ? happened.From : "nobody";
+    var by = happened.By;
+    var about = happened.About != "" ? happened.About : "somebody";
+    var queue = happened.Queue;
+    var r = happened.Reason;
+    if (r == null) { return "Something happened."; }
+    if (r == HandoverReason.Arrived) { return $"Arrived in {queue}."; }
+    if (r == HandoverReason.Rule && happened.To == "") { return $"Arrived in {queue} — rule “{happened.Rule}”."; }
+    if (r == HandoverReason.Rule) { return $"Given to {to} — rule “{happened.Rule}”."; }
+    if (r == HandoverReason.Claimed) { return $"{to} took it."; }
+    if (r == HandoverReason.Addressed) { return $"Put to {to}."; }
+    if (r == HandoverReason.HandedOn) {
+      return by == "" || by == happened.To ? $"{to} took it." : $"{by} handed it to {to}.";
+    }
+    if (r == HandoverReason.Released && happened.Until != null) {
+      return $"{Unavailable(from, Unavailability.Away, happened.Until)} — back to {queue}.";
+    }
+    if (r == HandoverReason.Released) {
+      return by == "" || by == happened.From ? $"{from} released it." : $"{by} released it from {from}.";
+    }
+    if (r == HandoverReason.Moved) {
+      var moved = by == "" ? $"Moved to {queue}." : $"Moved to {queue} by {by}.";
+      return happened.From != "" && happened.To == "" ? $"{moved} {from} is not in {queue}, so it is unheld." : moved;
+    }
+    if (r == HandoverReason.Escalated) {
+      var level = happened.Level ?? 0;
+      var up = happened.Metric != null && happened.Moment != null
+        ? $"Escalated to {queue} (L{level}) — {ServiceLevels.MomentWords(happened.Metric.Value, happened.Moment.Value)}."
+        : happened.Detail != "" ? $"Escalated to {queue} (L{level}) — {happened.Detail}."
+        : $"Escalated to {queue} (L{level}).";
+      return happened.From != "" && happened.To == "" ? $"{up} {from} is not in {queue}, so it is unheld." : up;
+    }
+    if (r == HandoverReason.RoundRobin) { return $"Given to {to} — their turn in {queue}."; }
+    if (r == HandoverReason.LeastLoaded) { return $"Given to {to} — the least loaded in {queue}."; }
+    if (r == HandoverReason.Refill) { return $"Given to {to} — they were free."; }
+    if (r == HandoverReason.Cover) { return $"{Unavailable(from, Unavailability.Away, happened.Until)} — covered by {to}."; }
+    if (r == HandoverReason.OffHoursCover) { return $"{from} is off shift — {to} is on, and has it now."; }
+    if (r == HandoverReason.OwnerAway || r == HandoverReason.Skipped) {
+      return $"{Unavailable(happened.About, happened.Because, happened.Until)} — skipped.";
+    }
+    if (r == HandoverReason.FellThrough && happened.Because == Unavailability.DidNotTake) {
+      return $"{about} did not take it in {happened.Minutes ?? 0} minutes — it falls through.";
+    }
+    if (r == HandoverReason.FellThrough && happened.Because == Unavailability.Declined) { return $"{about} declined it."; }
+    if (r == HandoverReason.FellThrough && happened.Because != null) {
+      return $"{Unavailable(happened.About, happened.Because, happened.Until)} — the offer falls through.";
+    }
+    if (r == HandoverReason.FellThrough) { return $"To {queue} — the account team could not take it."; }
+    if (r == HandoverReason.AccountOwner || r == HandoverReason.AccountBackup || r == HandoverReason.AccountPod) {
+      var step = StepWord(r.Value);
+      if (happened.To == "") {
+        return $"Offered to {about} ({step}); it falls through after {happened.Minutes ?? 0} minutes.";
+      }
+      return $"{to} took the offer ({step}).";
+    }
+    if (r == HandoverReason.Imported) { return happened.To != "" ? $"Imported — held by {to}." : $"Imported into {queue}."; }
+    return "Something happened.";
+  }
+
+  /// The steps `ids` said for the reader — what a trail on screen fetches for the steps it has not said yet.
+  [SuppressWarning("cost-unbounded-read")]   // one row per id the trail on screen asks for
+  [Server, Authorize(IsAuthenticated)]
+  public static List<TrailLine> TrailWords(List<Guid> ids) {
+    if (ids.Count == 0) { return new List<TrailLine>(); }
+    return SaidSteps(Handover.Where(a => ids.Contains(a.Id)).Include(a => a.From).Include(a => a.To).Include(a => a.By)
+      .Include(a => a.About).Include(a => a.ToQueue).Include(a => a.FromQueue).Include(a => a.Rule).OrderBy(a => a.Step).ToList());
+  }
+
+  internal static List<TrailLine> SaidSteps(List<Handover> steps) {
+    var lines = new List<TrailLine>();
+    foreach (var a in steps) {
+      lines.Add(new TrailLine { Id = a.Id, Step = a.Step, Reason = a.Reason, At = a.At, Text = InboxStepWords(a.StepOf()) });
+    }
+    return lines;
+  }
+
+  /// The sentence `said` holds for step `id` — "" when it is not among them.
+  internal static string TrailTextFor(List<TrailLine> said, Guid id) {
+    foreach (var l in said) { if (l.Id == id) { return l.Text; } }
+    return "";
+  }
+
+  /// How a person stands, in words: "Available", "Busy", "Off shift", "Away until Fri 12 Oct".
+  internal static string StandingWords(Candidate c) {
+    if (c.Away) { return c.AwayUntil != null ? "Away until " + $"{c.AwayUntil.Value:ddd d MMM}" : "Away"; }
+    if (c.Status == Presence.Busy) { return "Busy"; }
+    if (c.Status == Presence.Offline) { return "Offline"; }
+    if (!c.OnHours) { return "Off shift"; }
+    return c.Load >= c.Capacity ? "At capacity" : "Available";
+  }
+
+  // ── what the item was promised ───────────────────────────────────────────────────────────────────────────────────────
+
+  /// The app's words for the three promises, in metric order — what a screen labels its chips with ("first response",
+  /// "feedback due"). The app's code, so asked on the server once.
+  [Server, Authorize(IsAuthenticated)]
+  public static List<string> MetricWords() {
+    return [ServiceLevels.WordsFor(SlaMetric.FirstResponse), ServiceLevels.WordsFor(SlaMetric.NextResponse), ServiceLevels.WordsFor(SlaMetric.Resolution)];
+  }
+
+  /// The word for `metric` from `MetricWords()` — the kit's own until they have arrived.
+  internal static string WordFor(List<string> words, SlaMetric metric) {
+    var i = (int)metric;
+    return i < words.Count ? words[i] : metric.Label.ToLower();
+  }
+
+  /// The route word for a built-in view.
+  public static string SlugOf(BuiltInView v) {
+    if (v == BuiltInView.Mine) { return "mine"; }
+    if (v == BuiltInView.Offered) { return "offered"; }
+    if (v == BuiltInView.MyAccounts) { return "accounts"; }
+    if (v == BuiltInView.Unassigned) { return "unassigned"; }
+    if (v == BuiltInView.AtRisk) { return "at-risk"; }
+    if (v == BuiltInView.Waiting) { return "waiting"; }
+    if (v == BuiltInView.Done) { return "done"; }
+    return "open";
+  }
+
+  /// Does a built-in view hold this row? THE rule — `WorkDesk.ViewRows(view)` reads the same one on the server.
+  internal static bool InView(BuiltInView view, Handling h, bool mine, bool held, bool offeredToMe, SlaState sla, bool myAccount) {
+    var working = WorkDesk.Working(h);
+    if (view == BuiltInView.Mine) { return mine && (working || WorkDesk.Waiting(h)); }
+    if (view == BuiltInView.Offered) { return offeredToMe && working; }
+    if (view == BuiltInView.MyAccounts) { return myAccount && h != Handling.Done; }
+    if (view == BuiltInView.Unassigned) { return !held && working; }
+    if (view == BuiltInView.AtRisk) { return sla != SlaState.OnTrack && working; }
+    if (view == BuiltInView.Waiting) { return WorkDesk.Waiting(h); }
+    if (view == BuiltInView.Done) { return h == Handling.Done; }
+    return working;
+  }
+
+  /// Order a list's rows. A function over values the page holds, so re-sorting is instant.
+  public static List<WorkRow> Ordered(List<WorkRow> rows, WorkSort sort) {
+    if (sort == WorkSort.Newest) { return rows.OrderByDescending(r => r.ArrivedAt).ToList(); }
+    if (sort == WorkSort.Oldest) { return rows.OrderBy(r => r.ArrivedAt).ToList(); }
+    if (sort == WorkSort.Priority) {
+      return rows.OrderByDescending(r => (int)r.Priority).ThenBy(r => r.DueAt == null ? 1 : 0).ThenBy(r => r.DueAt).ToList();
+    }
+    // Due first: the promises the team owes — the ones already missed first (the longest missed at the top), then the
+    // soonest due; then everything else, oldest first.
+    return rows.OrderBy(r => DueRank(r)).ThenBy(r => r.BreachedAt ?? r.DueAt).ThenBy(r => r.ArrivedAt).ToList();
+  }
+
+  /// Where a row sorts in "Due first": a missed promise still owed (0) — whatever else still runs on it — then a running
+  /// one (1), then nothing the team owes (2).
+  internal static int DueRank(WorkRow r) {
+    if (!Owes(r.Handling)) { return 2; }
+    if (r.BreachedAt != null) { return 0; }
+    return r.DueAt != null ? 1 : 2;
+  }
+
+  /// The rows a filter keeps — words of the title, the reference, the requester or the organisation.
+  internal static List<WorkRow> Searched(List<WorkRow> rows, string search) {
+    var q = search.Trim().ToLower();
+    if (q == "") { return rows; }
+    return rows.Where(r => r.Title.ToLower().Contains(q) || r.Reference.ToLower().Contains(q)
+      || r.Requester.ToLower().Contains(q) || r.Organization.ToLower().Contains(q)).ToList();
+  }
+
+  /// What an empty view says — why it is empty, which differs by view.
+  internal static string EmptyLine(string view) {
+    if (view == "mine") { return "Nothing is yours right now. Unassigned holds what is waiting for somebody."; }
+    if (view == "offered") { return "Nothing is offered to you first right now."; }
+    if (view == "accounts") { return "Your accounts have nothing open."; }
+    if (view == "unassigned") { return "Everything being worked has somebody on it."; }
+    if (view == "at-risk") { return "No promise is at risk."; }
+    if (view == "waiting") { return "Nothing is waiting on anybody."; }
+    if (view == "done") { return "Nothing has been done yet."; }
+    return view.StartsWith("q-") ? "Nothing waits in this queue." : (view.StartsWith("v-") ? "Nothing matches this view." : "Nothing is being worked right now.");
+  }
+
+  /// How many rows a list reads at first, and how many more each "Show more" adds. A desk holds thousands of items; a
+  /// person scans the top of a view — so the page reads what it shows, and the database counts the rest.
+  internal static int WorkWindow() { return 50; }
+
+  /// The phases in which an item still owes its promise (`Owes`) — what "Due first" puts on top.
+  internal static List<Handling> OwingPhases() { return [Handling.New, Handling.Owed, Handling.Answered, Handling.WaitingOnOthers]; }
+
+  /// A promise in the kit's own words — for a screen reader, in the browser (the app's words are the server's).
+  internal static string MetricWord(SlaMetric? m) { return m == null ? "" : m.Value.Label.ToLower(); }
+
+  /// Did this item arrive in the last minute — is it new on the screen?
+  internal static bool JustArrived(WorkRow r, DateTime now) { return (now - r.ArrivedAt).TotalSeconds < 60.0; }
+
+  /// A one-item list holding `key` — the row of a `foreach` that is replaced, whole, when `key` changes.
+  internal static List<ViewKey> OneOf(string key) { return [new ViewKey { Id = key }]; }
+
+  /// How a row is marked, from where it stands in the list.
+  internal static LineMark MarkOf(Guid id, Guid open, Guid cursor, List<Guid> picked) {
+    if (id == open) { return LineMark.Open; }
+    if (picked.Contains(id)) { return LineMark.Picked; }
+    if (id == cursor) { return LineMark.Cursor; }
+    return LineMark.Plain;
+  }
+
+  /// Who an item is for, in one line: "Hanna Lindqvist · Larkspur", or what is known of it.
+  internal static string WhoFor(WorkRow r) {
+    if (r.Requester != "" && r.Organization != "") { return r.Requester + " · " + r.Organization; }
+    if (r.Requester != "") { return r.Requester; }
+    if (r.Organization != "") { return r.Organization; }
+    return r.Queue;
+  }
+
+  /// Is a promise to the requester running that is the TEAM's to keep — is the item being worked, or waiting on somebody
+  /// other than the requester?
+  internal static bool Owes(Handling h) {
+    return h == Handling.New || h == Handling.Owed || h == Handling.Answered || h == Handling.WaitingOnOthers;
+  }
+
+  /// Is the item paused on the requester, or held — every clock stopped?
+  internal static bool Paused(Handling h) { return h == Handling.WaitingOnRequester || h == Handling.Paused; }
+
+  /// The lamp an item is drawn with — see the head of this file.
+  public static LampLook LampFor(Handling h, SlaState sla) {
+    if (sla == SlaState.Breached && Owes(h)) { return new LampLook { Lit = true, Tone = Tone.Danger }; }
+    if (h == Handling.New) { return new LampLook { Lit = true, Live = true, Tone = Tone.Primary }; }
+    if (h == Handling.Owed) { return new LampLook { Lit = true, Tone = Tone.Primary }; }
+    if (h == Handling.Answered) { return new LampLook { Lit = true, Tone = Tone.Default }; }
+    if (h == Handling.WaitingOnRequester || h == Handling.WaitingOnOthers || h == Handling.Paused) {
+      return new LampLook { Lit = false, Waiting = true };
+    }
+    return new LampLook { Lit = false };
+  }
+
+  /// The band a countdown is in: past (red), in its last quarter or at risk (amber), or fine (ink) — and no colour at
+  /// all for a clock the team does not owe. A promise already broken with nothing left running is red.
+  ///
+  /// ⚑ THE COLOUR IS THE CLOCK SHOWN, never the item's history. Once a first response is missed the row counts down the
+  ///   resolution still running — and colouring THAT red would make "10d" read as ten days late. The broken promise is the row's LAMP, and the countdown's spoken label.
+  public static Tone DueTone(Handling h, SlaState sla, DateTime? due, TimeSpan? budget, DateTime now) {
+    if (!Owes(h)) { return Tone.Ghost; }
+    if (due == null) { return sla == SlaState.Breached ? Tone.Danger : Tone.Ghost; }
+    var left = due.Value - now;
+    if (left.TotalSeconds < 0.0) { return Tone.Danger; }
+    if (sla == SlaState.AtRisk) { return Tone.Warning; }
+    if (budget != null && budget.Value.TotalSeconds > 0.0 && left.TotalSeconds < budget.Value.TotalSeconds * 0.25) { return Tone.Warning; }
+    return Tone.Default;
+  }
+
+  /// How long ago, in the coarsest unit that is still true — "now", "12m", "4h", "3d".
+  public static string Ago(DateTime? at, DateTime now) {
+    if (at == null) { return ""; }
+    var since = now - at.Value;
+    if (since.TotalDays >= 1.0) { return Convert.ToInt(Math.Floor(since.TotalDays)) + "d"; }
+    if (since.TotalHours >= 1.0) { return Convert.ToInt(Math.Floor(since.TotalHours)) + "h"; }
+    if (since.TotalMinutes >= 1.0) { return Convert.ToInt(Math.Floor(since.TotalMinutes)) + "m"; }
+    return "now";
+  }
+
+  /// The tone a priority is drawn in — colour only for the two that need attention.
+  public static Tone PriorityTone(WorkPriority p) {
+    if (p == WorkPriority.Urgent) { return Tone.Danger; }
+    if (p == WorkPriority.High) { return Tone.Warning; }
+    return Tone.Ghost;
+  }
+
+  /// "Ines Moreau" → "IM".
+  public static string InitialsOf(string name) {
+    var parts = name.Trim().Split(" ").Where(p => p != "").ToList();
+    if (parts.Count == 0) { return "?"; }
+    if (parts.Count == 1) { return parts[0].Substring(0, 1).ToUpper(); }
+    return (parts[0].Substring(0, 1) + parts[parts.Count - 1].Substring(0, 1)).ToUpper();
+  }
+
+  /// "Ines Moreau" → "Ines".
+  internal static string FirstName(string name) {
+    var t = name.Trim();
+    return t.Contains(" ") ? t.Substring(0, t.IndexOf(" ")) : t;
+  }
+
+  /// Sum `tallies` (the rail's grouped read) into what `view` holds. A built-in view or a queue; anything else is not
+  /// counted here.
+  internal static ViewSummary SummaryOf(string view, List<Tally> tallies) {
+    var queueId = WorkDesk.IdAfter(view, "q-");
+    if (view.StartsWith("v-") || view.StartsWith("o-") || view == "accounts") { return new ViewSummary(); }
+    var builtIn = WorkDesk.BuiltInNamed(view);
+    var kept = queueId != Guid.Empty
+      ? tallies.Where(t => t.Queue == queueId && t.Handling != Handling.Done).ToList()
+      : tallies.Where(t => InView(builtIn, t.Handling, t.Mine, t.Held, t.Offered, t.Sla, false)).ToList();
+    return new ViewSummary {
+      Counted = true,
+      Items = kept.Sum(t => t.Count),
+      Late = kept.Where(t => t.Sla == SlaState.Breached && Owes(t.Handling)).Sum(t => t.Count),
+      AtRisk = kept.Where(t => t.Sla == SlaState.AtRisk && Owes(t.Handling)).Sum(t => t.Count),
+      Unheld = kept.Where(t => !t.Held && WorkDesk.Working(t.Handling)).Sum(t => t.Count),
+      Waiting = kept.Where(t => WorkDesk.Waiting(t.Handling)).Sum(t => t.Count),
+    };
+  }
+
+  /// The view's state in one sentence — what a person would say walking up to the desk.
+  internal static string SummaryLine(ViewSummary s) {
+    if (s.Items == 0) { return ""; }
+    var trouble = new List<string>();
+    if (s.Late > 0) { trouble.Add(s.Late + " late"); }
+    if (s.AtRisk > 0) { trouble.Add(s.AtRisk + " at risk"); }
+    var head = s.Items == 1 ? "1 item" : s.Items + " items";
+    if (trouble.Count == 0) { return head + ", every promise on time."; }
+    return head + " — " + string.Join(" and ", trouble) + ". Due first puts them at the top.";
+  }
+
+  /// The inbox's rows for a shell's nav — the built-in views with their counts, then the queues (lower levels first),
+  /// then the saved views. Routes are `prefix` + the view's word: "/inbox/mine", "/inbox/q-<id>", "/inbox/v-<id>".
+  /// `accounts`: show "My accounts" (the viewer is on an account team). `lead`: add "Team" (`prefix/team`).
+  public static NavItem[] InboxNav(InboxCounts c, List<Queue> queues, List<InboxView> views, string prefix, bool accounts = false,
+                            bool lead = false) {
+    List<NavItem> work = [
+      new NavItem { Label = "Mine", To = prefix + "/mine", Icon = Icons.User, Badge = c.Mine > 0 ? c.Mine.ToString() : "",
+                    BadgeTone = Tone.Default, Live = c.Mine > 0, Shortcut = "G then M" },
+    ];
+    if (c.Offered > 0) {
+      work.Add(new NavItem { Label = "Offered to me", To = prefix + "/offered", Icon = Icons.ArrowRight,
+                             Badge = c.Offered.ToString(), BadgeTone = Tone.Primary, Live = true, Shortcut = "G then O" });
+    }
+    if (accounts) {
+      work.Add(new NavItem { Label = "My accounts", To = prefix + "/accounts", Icon = Icons.Building, Shortcut = "G then C" });
+    }
+    work.Add(new NavItem { Label = "Unassigned", To = prefix + "/unassigned", Icon = Icons.Inbox,
+                           Badge = c.Unassigned > 0 ? c.Unassigned.ToString() : "",
+                           BadgeTone = c.Unassigned > 0 ? Tone.Primary : Tone.Default, Shortcut = "G then U" });
+    work.Add(new NavItem { Label = "At risk", To = prefix + "/at-risk", Icon = Icons.Timer,
+                           Badge = c.AtRisk > 0 ? c.AtRisk.ToString() : "", BadgeTone = Tone.Warning, Shortcut = "G then A" });
+    work.Add(new NavItem { Label = "All open", To = prefix + "/open", Icon = Icons.Messages,
+                           Badge = c.Open > 0 ? c.Open.ToString() : "", BadgeTone = Tone.Ghost });
+    work.Add(new NavItem { Label = "Waiting", To = prefix + "/waiting", Icon = Icons.Hourglass,
+                           Badge = c.Waiting > 0 ? c.Waiting.ToString() : "", BadgeTone = Tone.Ghost });
+    work.Add(new NavItem { Label = "Done", To = prefix + "/done", Icon = Icons.CheckCircle });
+    if (lead) { work.Add(new NavItem { Label = "Team", To = prefix + "/team", Icon = Icons.Users }); }
+
+    List<NavItem> sections = [];
+    sections.Add(new NavItem { Kind = NavKind.Section, Label = "Inbox", Children = work.ToArray() });
+    if (c.Queues.Count > 0) {
+      sections.Add(new NavItem { Kind = NavKind.Section, Label = "Queues", Children = c.Queues.Select(q => new NavItem {
+        Label = q.Name, To = prefix + "/q-" + q.Queue, Icon = Icons.Folder,
+        Badge = q.Open > 0 ? q.Open.ToString() : "", BadgeTone = q.AtRisk > 0 ? Tone.Warning : Tone.Ghost }).ToArray() });
+    }
+    if (views.Count > 0) {
+      sections.Add(new NavItem { Kind = NavKind.Section, Label = "Views", Children = views.Select(v => new NavItem {
+        Label = v.Name, To = prefix + "/v-" + v.Id, Icon = Icons.Filter }).ToArray() });
+    }
+    return sections.ToArray();
+  }
+
+  /// Minutes, as a person types them, from a budget.
+  internal static int MinutesOf(TimeSpan t) { return Convert.ToInt(Math.Round(t.TotalMinutes)); }
+
+  /// A budget in hours, to two places — what a policy's times are edited in.
+  internal static decimal HoursOf(TimeSpan? t) { return t == null ? 0 : Convert.ToDecimal(Math.Round(t.Value.TotalMinutes / 60.0 * 100.0) / 100.0); }
+
+  /// "08:30" → 8h30m; null for anything else.
+  internal static TimeSpan? ClockFrom(string text) {
+    var t = text.Trim();
+    if (!t.Contains(":")) { return null; }
+    var h = t.Substring(0, t.IndexOf(":"));
+    var m = t.Substring(t.IndexOf(":") + 1);
+    if (int.TryParse(h, out var hours) && int.TryParse(m, out var minutes) && hours >= 0 && hours <= 24 && minutes >= 0 && minutes < 60) {
+      return TimeSpan.FromMinutes(Convert.ToInt(hours) * 60 + Convert.ToInt(minutes));
+    }
+    return null;
+  }
+
+  /// 8h30m → "08:30".
+  internal static string ClockText(TimeSpan t) {
+    var h = Convert.ToInt(Math.Floor(t.TotalHours));
+    var m = t.Minutes;
+    return (h < 10 ? "0" + h : "" + h) + ":" + (m < 10 ? "0" + m : "" + m);
+  }
+
+  internal static string PriorityWord(WorkPriority p) {
+    if (p == WorkPriority.Low) { return "Low"; }
+    if (p == WorkPriority.High) { return "High"; }
+    if (p == WorkPriority.Urgent) { return "Urgent"; }
+    return "Normal";
+  }
+}

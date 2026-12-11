@@ -1,0 +1,12 @@
+namespace Osysharp.WorkQueues;
+
+/// An item needs a skill — required (only its holders may hold the item) or preferred (they are given it first).
+/// Written by the run: by a routing rule, by the app's `InboxRouting.SkillsFor`, from the item's language.
+[Unique(Item, Skill)]
+public entity NeededSkill {
+  [Required] WorkItem Item;
+  [Required] RoutingSkill Skill;
+  bool Required = true;
+  // SECURITY-INVARIANT(inbox-service-internals-are-staffs) — the requester's side reads no routing.
+  security { allow read when WorksInbox; }
+}

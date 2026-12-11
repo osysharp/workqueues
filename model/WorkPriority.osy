@@ -1,0 +1,11 @@
+namespace Osysharp.WorkQueues;
+
+/// How urgent an item is. The kit's, not the app's: policies, views and reports all name it. The app keeps its own
+/// `Priority` (or none) for its own meanings.
+// ⚠ Appended, never inserted: an enum is stored by position.
+public enum WorkPriority {
+  [Label("Low")] Low,
+  [Label("Normal")] Normal,
+  [Label("High")] High,
+  [Label("Urgent")] Urgent,
+}

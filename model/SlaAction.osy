@@ -1,0 +1,10 @@
+namespace Osysharp.WorkQueues;
+
+/// The closed set of things a clock may do at that moment. Anything richer is an automation's, not the inbox's.
+public enum SlaAction {
+  [Label("Tell the holder")] TellHolder,
+  [Label("Tell the leads")] TellLeads,
+  [Label("Raise the priority")] RaisePriority,
+  [Label("Escalate")] Escalate,
+  [Label("Move to a queue")] MoveTo,
+}

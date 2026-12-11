@@ -1,0 +1,14 @@
+namespace Osysharp.WorkQueues;
+
+/// What a view holds, summed from the rail's own grouped read — so the pane beside the list and the rail can never
+/// disagree about a count.
+public class ViewSummary {
+  /// False for a view the tallies cannot sum (a saved view, one organisation's work, "my accounts"): the overview then
+  /// shows its keys alone.
+  public bool Counted = false;
+  public int Items = 0;
+  public int Late = 0;
+  public int AtRisk = 0;
+  public int Unheld = 0;
+  public int Waiting = 0;
+}

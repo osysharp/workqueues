@@ -1,0 +1,12 @@
+namespace Osysharp.WorkQueues;
+
+/// How a queue hands its work out.
+// ⚠ Appended, never inserted: an enum is stored by position.
+public enum Distribution {
+  /// Nobody is given anything: people pick from the pool.
+  [Label("Pick from the pool")] Manual,
+  /// Each free member in turn.
+  [Label("Round robin")] RoundRobin,
+  /// The free member with the least work for their capacity.
+  [Label("Least loaded")] LeastLoaded,
+}

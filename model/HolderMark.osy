@@ -1,0 +1,23 @@
+namespace Osysharp.WorkQueues;
+
+/// WHO HAS IT, at the end of a row: their initials — or, while it is offered to somebody first, "→ Ines · 12:00", the
+/// offer counting down to when it falls through. Nothing while nobody holds it: Unassigned is a view, not a mark.
+[Composable]
+internal component HolderMark(WorkRow row, DateTime now) {
+  render {
+    if (row.OfferedTo != "" && row.Holder == "") {
+      Row(gap: 1, align: Align.Center, shrink: 0, px: 2, py: "1px", rounded: Radius.Pill, bg: Colors.Primary.Subtle,
+          label: "offered to " + row.OfferedTo + (row.OfferEndsAt != null ? ", falls through in " + ServiceLevels.Spoken(row.OfferEndsAt.Value - now) : "")) {
+        Icon(Icons.ArrowRight, size: 12, color: Colors.Primary);
+        Text(DeskWording.FirstName(row.OfferedTo), fontSize: FontSize.Caption, fontWeight: FontWeight.Medium, color: Colors.Primary,
+             whiteSpace: WhiteSpace.Nowrap);
+        if (row.OfferEndsAt != null) {
+          Text(ServiceLevels.Countdown(row.OfferEndsAt.Value, now), fontFamily: Font.Mono, fontSize: FontSize.Caption,
+               fontVariant: FontVariant.TabularNums, color: Colors.Primary, whiteSpace: WhiteSpace.Nowrap);
+        }
+      }
+    } else if (row.Holder != "") {
+      Box(label: row.Holder, shrink: 0) { Avatar(DeskWording.InitialsOf(row.Holder), size: Size.Sm); }
+    }
+  }
+}

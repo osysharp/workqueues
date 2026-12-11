@@ -18,20 +18,20 @@ void going_away_hands_held_work_to_cover_and_withdraws_offers() {
   var offered = Guid.Empty;
   runas (Rahul) {
     var one = Ask("Printer offline");
-    TakeWork(one);
+    WorkHolding.TakeWork(one);
     var two = Ask("VPN drops");
-    TakeWork(two);
+    WorkHolding.TakeWork(two);
     held.Add(one.Id);
     held.Add(two.Id);
     offered = Ask("Acme cannot sign in", org: "Acme").Id;
     Assert.Equal("Rahul", OfferedOf(Request.Single(x => x.Id == offered)));
-    GoAway(until: new DateTime(2026, 6, 4, 7, 0, 0), cover: PersonNamed("Ines"));
+    TeamPresence.GoAway(until: new DateTime(2026, 6, 4, 7, 0, 0), cover: PersonNamed("Ines"));
   }
   runas (Lena) {
     foreach (var id in held) {
       var r = Request.Single(x => x.Id == id);
       Assert.Equal("Ines", HolderOf(r));
-      var covered = TrailOf(r).Last();
+      var covered = WorkHolding.HandoverTrail(r).Last();
       Assert.Equal(HandoverReason.Cover, covered.Reason);
       Assert.Equal("Rahul is away until Thu 4 Jun 07:00 UTC — covered by Ines.", Said(covered));
     }
@@ -49,7 +49,7 @@ void a_planned_absence_hands_over_at_its_start_and_ends_by_itself() {
   var mine = Guid.Empty;
   runas (Ines) {
     var r = Ask("Badge reader broken");
-    TakeWork(r);
+    WorkHolding.TakeWork(r);
     mine = r.Id;
     absence = new Absence { Person = PersonNamed("Ines"), From = new DateTime(2026, 6, 3, 0, 0, 0),
                             Until = new DateTime(2026, 6, 5, 0, 0, 0), CoveredBy = PersonNamed("Rahul"), Reason = "Course" }.Id;
@@ -63,13 +63,13 @@ void a_planned_absence_hands_over_at_its_start_and_ends_by_itself() {
     Workflow.Settle(a);
     Assert.Equal(AbsenceState.Away, Absence.Single(x => x.Id == absence).State);
     Assert.Equal("Rahul", HolderOf(Request.Single(x => x.Id == mine)));
-    Assert.False(OnDuty(PersonNamed("Ines"), new DateTime(2026, 6, 3, 9, 0, 0)));
+    Assert.False(TeamPresence.OnDuty(PersonNamed("Ines"), new DateTime(2026, 6, 3, 9, 0, 0)));
     Assert.Equal("Mateo, Rahul", string.Join(", ", new List<string> {   // the rota passes her by while she is away
       HolderOf(Ask("Rota one", queue: "Rota")), HolderOf(Ask("Rota two", queue: "Rota")) }));
     TestClock.Set(new DateTime(2026, 6, 5, 0, 1, 0));                 // Friday: it ends by itself
     Workflow.Settle(a);
     Assert.Equal(AbsenceState.Over, Absence.Single(x => x.Id == absence).State);
-    Assert.True(OnDuty(PersonNamed("Ines"), new DateTime(2026, 6, 5, 9, 0, 0)));
+    Assert.True(TeamPresence.OnDuty(PersonNamed("Ines"), new DateTime(2026, 6, 5, 9, 0, 0)));
     Assert.Equal("Rahul", HolderOf(Request.Single(x => x.Id == mine)));   // what cover took stays with the cover
     Assert.Equal("Ines", HolderOf(Ask("Rota three", queue: "Rota")));     // and she is given work again
   }
@@ -81,24 +81,24 @@ void cover_that_may_not_hold_an_item_sends_it_back_to_the_queue() {
   var support = Guid.Empty;
   runas (Rahul) {
     var b = Ask("Card declined", queue: "Billing");
-    TakeWork(b);
+    WorkHolding.TakeWork(b);
     billing = b.Id;
     var s = Ask("Screen flickers");
-    TakeWork(s);
+    WorkHolding.TakeWork(s);
     support = s.Id;
-    GoAway(cover: PersonNamed("Ines"));                               // Ines is in Support, not in Billing
+    TeamPresence.GoAway(cover: PersonNamed("Ines"));                               // Ines is in Support, not in Billing
   }
   runas (Lena) {
     Assert.Equal("Ines", HolderOf(Request.Single(x => x.Id == support)));
     var b = Request.Single(x => x.Id == billing);
     Assert.Equal("Nobody", HolderOf(b));
     Assert.Equal("Billing", b.Queue!.Name);
-    Assert.Equal(HandoverReason.Released, TrailOf(b).Last().Reason);
-    Assert.Contains("— back to Billing.", Said(TrailOf(b).Last()));
+    Assert.Equal(HandoverReason.Released, WorkHolding.HandoverTrail(b).Last().Reason);
+    Assert.Contains("— back to Billing.", Said(WorkHolding.HandoverTrail(b).Last()));
   }
   runas (Rahul) {                                                     // back: what cover took stays with the cover
-    ComeBack();
-    Assert.True(OnDuty(PersonNamed("Rahul"), DateTime.UtcNow));
+    TeamPresence.ComeBack();
+    Assert.True(TeamPresence.OnDuty(PersonNamed("Rahul"), DateTime.UtcNow));
     Assert.Equal("Ines", HolderOf(Request.Single(x => x.Id == support)));
   }
 }
@@ -121,7 +121,7 @@ void off_hours_cover_at_half_the_first_response_target() {
   var id = Guid.Empty;
   runas (Ines) {
     var r = Ask("Orbit export broken", org: "Orbit Labs");           // Enterprise: first response within 2h, around the clock
-    TakeWork(r);
+    WorkHolding.TakeWork(r);
     id = r.Id;
     TestClock.Advance(TimeSpan.FromMinutes(55));                     // 16:55 — she left at 16:30, but it is not yet halfway
     Workflow.Settle(r);
@@ -129,7 +129,7 @@ void off_hours_cover_at_half_the_first_response_target() {
     TestClock.Advance(TimeSpan.FromMinutes(10));                     // 17:05 — past halfway, and she is off shift
     Workflow.Settle(r);
     Assert.Equal("Rahul", HolderOf(r));                              // on until 20:00
-    var covered = TrailOf(r).Last();
+    var covered = WorkHolding.HandoverTrail(r).Last();
     Assert.Equal(HandoverReason.OffHoursCover, covered.Reason);
     Assert.Equal("Ines is off shift — Rahul is on, and has it now.", Said(covered));
   }
@@ -147,8 +147,8 @@ void on_shift_is_read_from_working_hours_in_their_zone() {
   runas (Mateo) {
     new Availability { Person = PersonNamed("Mateo"), Hours = ServiceHours.Single(h => h.Name == "Chicago office") };
     UnitOfWork.Commit();
-    Assert.False(OnDuty(PersonNamed("Mateo"), new DateTime(2026, 6, 2, 13, 30, 0)));   // 08:30 in Chicago
-    Assert.True(OnDuty(PersonNamed("Mateo"), new DateTime(2026, 6, 2, 14, 30, 0)));   // 09:30
+    Assert.False(TeamPresence.OnDuty(PersonNamed("Mateo"), new DateTime(2026, 6, 2, 13, 30, 0)));   // 08:30 in Chicago
+    Assert.True(TeamPresence.OnDuty(PersonNamed("Mateo"), new DateTime(2026, 6, 2, 14, 30, 0)));   // 09:30
   }
   TestClock.Set(new DateTime(2026, 6, 2, 13, 30, 0));
   runas (Lena) {

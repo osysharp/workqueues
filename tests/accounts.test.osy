@@ -19,22 +19,22 @@ void an_organisations_item_is_offered_to_its_account_owner_first() {
     id = r.Id;
     Assert.Equal("Nobody", HolderOf(r));
     Assert.Equal("Mateo", OfferedOf(r));
-    var offered = TrailOf(r)[1];
+    var offered = WorkHolding.HandoverTrail(r)[1];
     Assert.Equal(HandoverReason.AccountOwner, offered.Reason);
     Assert.Equal("Offered to Mateo (account owner); it falls through after 15 minutes.", Said(offered));
     Assert.Equal(OfferState.Offered, OfferOf(r).State);
   }
   runas (Mateo) {
     var r = Request.Single(x => x.Id == id);
-    Assert.Equal("Acme cannot export", Titles(Rows(BuiltInView.Offered)));
-    Assert.Equal(1, Counts().Offered);
-    AcceptOffer(r);
+    Assert.Equal("Acme cannot export", Titles(WorkDesk.ViewRows(BuiltInView.Offered)));
+    Assert.Equal(1, WorkDesk.Counts().Offered);
+    WorkRouting.AcceptOffer(r);
     Workflow.Settle(r);
     Assert.Equal("Mateo", HolderOf(r));
     Assert.Equal("Nobody", OfferedOf(r));
-    Assert.Equal(HandoverReason.AccountOwner, TrailOf(r)[2].Reason);    // why he has it: he owns the account
+    Assert.Equal(HandoverReason.AccountOwner, WorkHolding.HandoverTrail(r)[2].Reason);    // why he has it: he owns the account
     Assert.Equal(OfferState.Accepted, OfferOf(r).State);
-    Assert.Equal(0, Counts().Offered);
+    Assert.Equal(0, WorkDesk.Counts().Offered);
   }
 }
 
@@ -67,7 +67,7 @@ void an_offer_falls_through_to_the_backup_then_the_pod_then_the_queue_on_time() 
     Assert.Equal("Enterprise pod", Request.Single(x => x.Id == r.Id).Queue!.Name);
     Assert.Equal("Arrived → AccountOwner → FellThrough → AccountBackup → FellThrough → AccountPod → FellThrough → FellThrough → RoundRobin",
                  Trail(r));
-    Assert.Equal("Mateo did not take it in 15 minutes — it falls through.", Said(TrailOf(r)[2]));
+    Assert.Equal("Mateo did not take it in 15 minutes — it falls through.", Said(WorkHolding.HandoverTrail(r)[2]));
     Assert.Equal(3, RoutingOffer.Count(o => o.Item.Id == r.Id && o.State == OfferState.FellThrough));
   }
 }
@@ -76,15 +76,15 @@ void an_offer_falls_through_to_the_backup_then_the_pod_then_the_queue_on_time() 
 void an_away_owner_is_skipped_at_once_and_the_note_says_why() {
   TestClock.Set(new DateTime(2026, 6, 2, 7, 0, 0));
   runas (Ada) { Team("Acme", "Mateo", "Lena", new List<string>()); }
-  runas (Lena) { MarkAway(PersonNamed("Mateo"), until: new DateTime(2026, 6, 8, 6, 0, 0)); }
+  runas (Lena) { TeamPresence.MarkAway(PersonNamed("Mateo"), until: new DateTime(2026, 6, 8, 6, 0, 0)); }
   runas (Lena) {
     var r = Ask("Acme invoices missing", org: "Acme");
     Assert.Equal("Lena", OfferedOf(r));                               // at once — not after Mateo's fifteen minutes
-    var skipped = TrailOf(r)[1];
+    var skipped = WorkHolding.HandoverTrail(r)[1];
     Assert.Equal(HandoverReason.OwnerAway, skipped.Reason);
     Assert.Equal("Mateo is away until Mon 8 Jun 06:00 UTC — skipped.", Said(skipped));
     // The skip is its own step, with who, why and until when; the offer that follows says only the offer.
-    Assert.Equal("Offered to Lena (backup); it falls through after 15 minutes.", Said(TrailOf(r)[2]));
+    Assert.Equal("Offered to Lena (backup); it falls through after 15 minutes.", Said(WorkHolding.HandoverTrail(r)[2]));
   }
 }
 
@@ -116,12 +116,12 @@ void responding_to_an_offered_item_accepts_it() {
   runas (Lena) { id = Ask("Acme login loops", org: "Acme").Id; }
   runas (Mateo) {
     var r = Request.Single(x => x.Id == id);
-    Responded(r);                                                     // he answered it — so it is his
+    r.Responded();                                                     // he answered it — so it is his
     Workflow.Settle(r);
     Assert.Equal("Mateo", HolderOf(r));
     Assert.Equal("Nobody", OfferedOf(r));
-    Assert.Equal(HandoverReason.AccountOwner, TrailOf(r)[2].Reason);
-    Assert.Equal("Mateo took the offer (account owner).", Said(TrailOf(r)[2]));
+    Assert.Equal(HandoverReason.AccountOwner, WorkHolding.HandoverTrail(r)[2].Reason);
+    Assert.Equal("Mateo took the offer (account owner).", Said(WorkHolding.HandoverTrail(r)[2]));
     Assert.Equal(OfferState.Accepted, OfferOf(r).State);
     Assert.Equal(ClockOutcome.Met, ClockOf(r, SlaMetric.FirstResponse).Outcome);
   }
@@ -132,13 +132,13 @@ void declining_an_offer_falls_through_at_once() {
   runas (Ada) { Team("Acme", "Mateo", "Lena", new List<string>()); }
   var id = Guid.Empty;
   runas (Lena) { id = Ask("Acme wants a call", org: "Acme").Id; }
-  runas (Ines) { Assert.Denied(() => DeclineOffer(Request.Single(x => x.Id == id))); }   // not hers to decline
+  runas (Ines) { Assert.Denied(() => WorkRouting.DeclineOffer(Request.Single(x => x.Id == id))); }   // not hers to decline
   runas (Mateo) {
     var r = Request.Single(x => x.Id == id);
-    DeclineOffer(r);
+    WorkRouting.DeclineOffer(r);
     Workflow.Settle(r);
     Assert.Equal("Lena", OfferedOf(r));
-    Assert.Equal("Mateo declined it.", Said(TrailOf(r)[2]));
+    Assert.Equal("Mateo declined it.", Said(WorkHolding.HandoverTrail(r)[2]));
   }
 }
 
@@ -152,16 +152,16 @@ void my_accounts_lists_my_organisations_with_their_open_and_at_risk_work() {
   runas (Lena) {
     Ask("Acme one", org: "Acme");                                     // offered to Mateo
     var waiting = Ask("Acme two", org: "Acme");
-    HandWorkTo(waiting, PersonNamed("Lena"));
-    Responded(waiting);
-    WaitOn(waiting, WaitFor.Requester);
+    WorkHolding.HandWorkTo(waiting, PersonNamed("Lena"));
+    waiting.Responded();
+    waiting.WaitOn(WaitFor.Requester);
     Ask("Orbit one", org: "Orbit Labs");                              // offered to Lena
     Ask("Larkspur one");                                             // nobody's account
     TestClock.Advance(TimeSpan.FromMinutes(100));                     // Enterprise first response: 2h, at risk at 1h30
     foreach (var r in Request.ToList()) { Workflow.Settle(r); }
   }
   runas (Mateo) {
-    var accounts = MyAccounts();
+    var accounts = WorkRouting.MyAccounts();
     Assert.Equal(2, accounts.Count);
     var acme = accounts.Single(a => a.Name == "Acme");
     Assert.Equal("Enterprise", acme.Tier);
@@ -172,16 +172,16 @@ void my_accounts_lists_my_organisations_with_their_open_and_at_risk_work() {
     var orbit = accounts.Single(a => a.Name == "Orbit Labs");
     Assert.Equal(1, orbit.Open);
     Assert.Equal(0, orbit.Offered);                                   // offered to Lena, not to him
-    Assert.Equal("Acme one, Acme two, Orbit one", Titles(Rows(BuiltInView.MyAccounts)));
+    Assert.Equal("Acme one, Acme two, Orbit one", Titles(WorkDesk.ViewRows(BuiltInView.MyAccounts)));
   }
-  runas (Rahul) { Assert.Equal(0, MyAccounts().Count); }
+  runas (Rahul) { Assert.Equal(0, WorkRouting.MyAccounts().Count); }
 }
 
 [Test(Desk)]
 void dedicated_never_means_stuck() {
   runas (Ada) { Team("Acme", "Mateo", "Lena", new List<string> { "Ines" }); }
   runas (Lena) {
-    MarkAway(PersonNamed("Mateo"));
+    TeamPresence.MarkAway(PersonNamed("Mateo"));
     new Availability { Person = PersonNamed("Lena"), Status = Presence.Busy };
     new Availability { Person = PersonNamed("Ines"), Status = Presence.Offline };
     UnitOfWork.Commit();
@@ -193,7 +193,7 @@ void dedicated_never_means_stuck() {
     Assert.False(RoutingOffer.Any(o => o.Item.Id == r.Id));
     // Each one skipped is a step of its own, with why — the owner away, the backup busy, the pod offline.
     Assert.Equal("Arrived → OwnerAway → Skipped → Skipped → RoundRobin", Trail(r));
-    Assert.Equal("Lena is busy — skipped.", Said(TrailOf(r)[2]));
-    Assert.Equal("Ines is offline — skipped.", Said(TrailOf(r)[3]));
+    Assert.Equal("Lena is busy — skipped.", Said(WorkHolding.HandoverTrail(r)[2]));
+    Assert.Equal("Ines is offline — skipped.", Said(WorkHolding.HandoverTrail(r)[3]));
   }
 }

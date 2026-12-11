@@ -1,0 +1,10 @@
+namespace Osysharp.WorkQueues;
+
+/// A promise on it is at risk — `Metric`'s clock reached its at-risk point at `At`.
+[Event("A promise is at risk")]
+public sealed class PromiseAtRisk {
+  public WorkItem Item;
+  public SlaMetric Metric;
+  public DateTime At;
+  public override string Sentence() { return ServiceLevels.PromiseWords(Metric, "at-risk"); }
+}

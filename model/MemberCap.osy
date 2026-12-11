@@ -1,0 +1,7 @@
+namespace Osysharp.WorkQueues;
+
+/// A person and their ceiling in a queue — read as ids, so the names are one read after.
+public class MemberCap {
+  public Guid Person;
+  public int? Capacity;
+}

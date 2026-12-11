@@ -1,0 +1,33 @@
+namespace Osysharp.WorkQueues;
+
+/// WHY THIS IS HERE — the item's trail in sentences, oldest first: where it arrived and by which rule, who it was
+/// offered to and why that fell through, who was given it and why, every hand-on, move and escalation, with when. Live:
+/// the next step appears as it is recorded. Each step is a row of facts, said by the server in the reader's language —
+/// the whole trail in ONE read as it opens (`WorkDesk.Trail`); a step recorded later fetches its own as it appears.
+/// `opened`: what the page already asked for the item (`WorkHolding.OpenItem`) — then the trail asks nothing of its own as it opens.
+[Composable]
+public component WhyHere(WorkItem item, ItemOpening? opened = null) {
+  live var itemId = item.Id;
+  live var trail = Handover.Where(a => a.Item.Id == itemId).OrderBy(a => a.Step).ToList();
+  List<TrailLine> asked = [];
+  bool askedLoaded = false;
+  DateTime now = DateTime.UtcNow;
+  on mount {
+    if (opened == null) {
+      asked = WorkDesk.Trail(item);
+      askedLoaded = true;
+    }
+  }
+  live var said = opened != null ? opened.Trail : asked;
+  live var saidLoaded = opened != null ? opened.Loaded : askedLoaded;
+  on every (TimeSpan.FromSeconds(30)) { now = DateTime.UtcNow; }
+  render {
+    Stack(gap: 0, role: UiRole.List, label: "Why this is here") {
+      if (saidLoaded) {
+        foreach (var a in trail) {
+          TrailStep(a, DeskWording.TrailTextFor(said, a.Id), a.Step == trail.Count, now);
+        }
+      }
+    }
+  }
+}

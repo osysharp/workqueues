@@ -1,0 +1,72 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Organizations.ServicePlans;
+
+//
+// ⚑ THE INBOX'S ROWS LIVE IN THE SHELL'S RAIL, not in a second rail beside it: the views, the queues and the saved views
+//   are `NavItem`s the floor already draws — the same rows, glyphs, current-route marking, collapse and phone drawer as
+//   every other entry — with the counts from ONE grouped read of the items (`WorkDesk.Summed`, the same sum `WorkDesk.Counts()` makes).
+//
+// ⚑ THE ACCENT IS SPENT ON WHAT IS YOURS AND LIVE: "Mine" and "Offered to me" wear a breathing lamp while they hold
+//   anything, and "Unassigned" an accent count; "At risk" counts in amber; a queue's count turns amber only while it
+//   holds at-risk work. Everything else counts in ink.
+//
+// Keys — every one is the row's own binding, so the `?` sheet lists it and the row's tip shows it:
+//   G then M  mine · G then O  offered to me · G then U  unassigned · G then A  at risk · G then C  my accounts
+
+/// THE INBOX IN THE APP'S SIDEBAR — the floor's `SidebarShell`, with the inbox's rows (views, queues, saved views and
+/// their live counts) above the app's own nav. Everything else is the app's chrome, and every slot passes through:
+/// `InboxShell(chrome) { Outlet(retain: 8); slot search { … } }`. The counts are ONE grouped read of the items as the
+/// reader may read them, live — a new item ticks "Unassigned" without a reload.
+[Composable]
+public component InboxShell(AppChrome chrome, string prefix = "/inbox") {
+  live var me = Session.CurrentUser;
+  live var meId = me == null ? Guid.Empty : me.Id;
+  live var tallies = WorkItem.Where(w => w.Handling != Handling.Closed && w.Handling != Handling.Cancelled)
+    .GroupBy(w => new() { Queue = w.Queue.Id, Handling = w.Handling, Mine = w.Assignee.Id == meId, Held = w.Assignee != null,
+                          Offered = w.OfferedTo.Id == meId, Sla = w.Sla })
+    .Select(g => new Tally { Queue = g.Key.Queue, Handling = g.Key.Handling, Mine = g.Key.Mine, Held = g.Key.Held,
+                             Offered = g.Key.Offered, Sla = g.Key.Sla, Count = g.Count() })
+    .ToList();
+  live var queues = Queue.Where(q => q.Active).OrderBy(q => q.Level).ThenBy(q => q.Position).ThenBy(q => q.Name).Take(200).ToList();
+  live var views = InboxView.Where(v => v.Active).OrderBy(v => v.Position).ThenBy(v => v.Name).Take(200).ToList();
+  live var accounts = AccountTeamMember.Count(m => m.Member.Id == meId);
+  live var lead = LeadsInbox;
+  live var counts = WorkDesk.Summed(tallies, queues);
+
+  // The app's pin, passed through: an `Action` field is set only where the platform runs it — an action of THIS
+  // component — so the app's own `TogglePin` is pressed from here.
+  action Pin() { chrome.TogglePin(); }
+
+  render {
+    // The app's chrome, field for field, with the inbox's rows ahead of its own nav — and its pin only when it keeps
+    // pins (a pin button that pins nothing would be a control that does nothing).
+    if (chrome.TogglePin != null) {
+      SidebarShell(new AppChrome {
+          Product = chrome.Product, Tagline = chrome.Tagline, Mark = chrome.Mark, MarkSrc = chrome.MarkSrc, Home = chrome.Home,
+          Nav = DeskWording.InboxNav(counts, queues, views, prefix, accounts > 0, lead).Concat(chrome.Nav).ToArray(),
+          Immersive = chrome.Immersive, Panes = chrome.Panes, User = chrome.User, Loading = chrome.Loading,
+          Pinned = chrome.Pinned, Recent = chrome.Recent, Apps = chrome.Apps, TogglePin = Pin }) {
+        Slot;
+        slot search { Slot("search"); }
+        slot actions { Slot("actions"); }
+        slot railFoot { Slot("railFoot"); }
+        slot aside { Slot("aside"); }
+        slot primary { Slot("primary"); }
+      }
+    } else {
+      SidebarShell(new AppChrome {
+          Product = chrome.Product, Tagline = chrome.Tagline, Mark = chrome.Mark, MarkSrc = chrome.MarkSrc, Home = chrome.Home,
+          Nav = DeskWording.InboxNav(counts, queues, views, prefix, accounts > 0, lead).Concat(chrome.Nav).ToArray(),
+          Immersive = chrome.Immersive, Panes = chrome.Panes, User = chrome.User, Loading = chrome.Loading,
+          Pinned = chrome.Pinned, Recent = chrome.Recent, Apps = chrome.Apps }) {
+        Slot;
+        slot search { Slot("search"); }
+        slot actions { Slot("actions"); }
+        slot railFoot { Slot("railFoot"); }
+        slot aside { Slot("aside"); }
+        slot primary { Slot("primary"); }
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+namespace Osysharp.WorkQueues;
+
+/// What happens to the work a person holds when they go away.
+// ⚠ Appended, never inserted: an enum is stored by position.
+public enum AwayRule {
+  /// They keep it — it waits for them.
+  [Label("Keep it")] Keep,
+  /// Their cover takes it, when the cover may hold it; otherwise it goes back to the queue.
+  [Label("Give it to their cover")] ToCover,
+  /// It goes back to the queue, and is given out again.
+  [Label("Back to the queue")] ToQueue,
+}

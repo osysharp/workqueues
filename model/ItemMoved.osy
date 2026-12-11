@@ -1,0 +1,9 @@
+namespace Osysharp.WorkQueues;
+
+/// It moved to another queue — by somebody, or falling through to the queue that serves its account.
+[Event("It moves to another queue")]
+public sealed class ItemMoved {
+  public WorkItem Item;
+  public InboxStep Step;
+  public override string Sentence() { return DeskWording.InboxStepWords(Step); }
+}

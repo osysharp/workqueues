@@ -1,0 +1,12 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+
+/// It was offered to `To` — it is theirs if they take it in time.
+[Event("It is offered to somebody")]
+public sealed class ItemOffered {
+  public WorkItem Item;
+  public InboxStep Step;
+  public Principal To;
+  public override string Sentence() { return DeskWording.InboxStepWords(Step); }
+}

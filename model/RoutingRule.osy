@@ -1,0 +1,93 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+using Osysharp.Organizations;
+using Osysharp.Organizations.ServicePlans;
+
+//
+// When an item ARRIVES: the app's own choice of queue, else the first matching ROUTING RULE's, else the app's
+// `InboxRouting.QueueFor`, else the default queue — and every matching rule's priority and skills. Then the QUEUE'S
+// DISTRIBUTION: the pool (nobody is given it), round robin, or least loaded — among the members who may hold it, are on
+// duty (available, on their hours) and are below their capacity, speakers of its language first.
+//
+// It is routed AGAIN when a holder lets it go (released, moved away from them) — and an item left in the pool because
+// nobody was free is pulled the moment somebody is: their load drops (done, waiting on the requester, released, handed
+// on), or the item's language wait ends. Nothing polls.
+//
+// ⚑ LOAD is the work that needs the holder: New, Owed, Answered, WaitingOnOthers. Waiting on the requester and done do
+//   not count. CAPACITY is the least of the person's own ceiling, their membership's and the queue's default. Capacity
+//   limits what the inbox GIVES — a person may still take, or be handed, more by hand.
+
+/// A routing rule: when every stated condition matches an arriving item, do what it says. Ordered by `Position`; the
+/// first match stops, unless it says `ContinueAfter`. The actions are a CLOSED set — the queue, the priority, a skill,
+/// a person. Anything richer (tags, fields, webhooks) is an automation's, or the app's `InboxRouting.Routed`.
+public entity RoutingRule {
+  [Required("Name the rule."), MaxLength(80)] string Name;
+  int Position = 0;
+  bool Active = true;
+  /// Keep matching the rules below this one.
+  bool ContinueAfter = false;
+
+  // ── when (a condition left empty matches anything) ──
+  [MaxLength(40)] string Channel = "";
+  /// Words in the title, any case — "invoice|refund" matches either.
+  [MaxLength(200)] string TitleContains = "";
+  CustomerAccount? Organization;
+  OrganizationTier? Tier;
+  bool ForVip = false;
+  [MaxLength(20)] string Language = "";
+  [MaxLength(60)] string Segment = "";
+  [MaxLength(60)] string Kind = "";
+
+  // ── then ──
+  Queue? ToQueue;
+  WorkPriority? SetPriority;
+  RoutingSkill? NeedSkill;
+  bool SkillRequired = true;
+  /// Give it to this person — when they may hold it. A person who may not is skipped, and the trail says so.
+  Principal? AssignTo;
+  /// The app's own action, by key ("tag:refund") — what the app does with a match the kit has no word for, through
+  /// `InboxSetup.Routing.Act`. Empty: none. The same shape as a saved view's `AppFilter`.
+  [MaxLength(80)] string AppAction = "";
+
+  security {
+    allow read when WorksInbox;
+    // SECURITY-INVARIANT(inbox-service-levels-are-the-admins) — see Queue.
+    allow create, update, delete when AdministersInbox;
+  }
+
+  /// Does `rule` match `item`?
+  internal bool Fits(WorkItem item, OrganizationTier? tier, bool vip) {
+    if (this.Channel != "" && this.Channel != item.Channel) { return false; }
+    if (this.Organization != null && (item.Organization == null || item.Organization.Id != this.Organization.Id)) { return false; }
+    if (this.Tier != null && (tier == null || tier.Id != this.Tier.Id)) { return false; }
+    if (this.ForVip && !vip) { return false; }
+    if (this.Language != "" && WorkRouting.PrimaryTag(this.Language) != WorkRouting.PrimaryTag(item.Language)) { return false; }
+    if (this.Segment != "" && this.Segment != item.Segment) { return false; }
+    if (this.Kind != "" && this.Kind != item.Kind) { return false; }
+    if (this.TitleContains != "") {
+      var title = item.Title.ToLower();
+      var any = false;
+      foreach (var word in this.TitleContains.Split("|")) {
+        var w = word.Trim().ToLower();
+        if (w != "" && title.Contains(w)) { any = true; }
+      }
+      if (!any) { return false; }
+    }
+    return true;
+  }
+
+  /// A rule's conditions in words — "words “invoice|refund” · via email · Enterprise" — or "every item".
+  public string When() {
+    var parts = new List<string>();
+    if (this.TitleContains != "") { parts.Add("says “" + this.TitleContains + "”"); }
+    if (this.Channel != "") { parts.Add("via " + this.Channel); }
+    if (this.Organization != null) { parts.Add(this.Organization.Name); }
+    if (this.Tier != null) { parts.Add(this.Tier.Name); }
+    if (this.ForVip) { parts.Add("a VIP"); }
+    if (this.Language != "") { parts.Add("in " + this.Language); }
+    if (this.Segment != "") { parts.Add(this.Segment); }
+    if (this.Kind != "") { parts.Add(this.Kind); }
+    return parts.Count == 0 ? "every item" : string.Join(" · ", parts);
+  }
+}

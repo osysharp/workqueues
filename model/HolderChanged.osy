@@ -1,0 +1,13 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+
+/// Who holds it changed — somebody took it, was given it or handed it on, or let it go. `Told`: somebody the inbox
+/// handed it to who should know (a cover, while its holder is away).
+[Event("Its holder changes")]
+public sealed class HolderChanged {
+  public WorkItem Item;
+  public InboxStep Step;
+  public Principal? Told;
+  public override string Sentence() { return DeskWording.InboxStepWords(Step); }
+}

@@ -1,0 +1,8 @@
+namespace Osysharp.WorkQueues;
+
+/// When a promise on an item was missed, and which — read off the clocks still owed.
+public class MissedAt {
+  public Guid Item;
+  public SlaMetric Metric;
+  public DateTime? At;
+}

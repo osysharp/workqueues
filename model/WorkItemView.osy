@@ -1,0 +1,12 @@
+namespace Osysharp.WorkQueues;
+
+/// AN ITEM'S SCREEN — its head (`WorkItemHead`: who has it, where it waits, its promises) and, under it, what the item
+/// IS as the owner of its kind draws it (`WorkItemDetail`). The app adds what it wants below. `opened`: what the page
+/// already asked for the item (`WorkHolding.OpenItem`) — then the head asks nothing of its own as it opens.
+[Composable]
+public component WorkItemView(WorkItem item, ItemOpening? opened = null) {
+  render {
+    WorkItemHead(item, opened);
+    WorkItemDetail(item);
+  }
+}

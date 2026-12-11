@@ -1,0 +1,26 @@
+namespace Osysharp.WorkQueues;
+
+/// It arrived and its promise was chosen — by `Policy` (its name), or by a due date it carries.
+[Event("It arrives in the inbox")]
+public sealed class ItemArrived {
+  public WorkItem Item;
+  public string Policy = "";
+  public DateTime? Due;
+  public override string Sentence() { return Words(this); }
+
+  // ── about any of them ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /// Whether `e` is one of the inbox's own events.
+  public static bool IsInboxEvent(Event e) {
+    var own = typeof(ItemArrived).FullName;
+    var space = own.Substring(0, own.LastIndexOf(".") + 1);
+    var type = Events.Type(e);
+    return type.StartsWith(space) && !type.Substring(space.Length).Contains(".");
+  }
+
+  internal static string Words(ItemArrived happened) {
+    if (happened.Policy != "") { return $"Arrived — promised by {happened.Policy}."; }
+    if (happened.Due != null) { return $"Arrived — due by {happened.Due.Value:d MMMM yyyy HH:mm} UTC."; }
+    return "Arrived — no promise applies.";
+  }
+}

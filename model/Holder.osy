@@ -1,0 +1,4 @@
+namespace Osysharp.WorkQueues;
+
+/// Who a saved view's items must be held by.
+public enum Holder { [Label("Anyone")] Anyone, [Label("Me")] Me, [Label("Nobody")] Nobody }

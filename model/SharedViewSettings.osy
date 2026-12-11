@@ -1,0 +1,50 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Organizations.ServicePlans;
+
+/// SHARED VIEWS — views the whole team sees in the rail: a name and what it keeps (queue, holder, priority floor, tier,
+/// at risk, waiting, done, language, kind, and the app's own filter in the app's own words — `appFilter: "Tagged"`).
+/// A view only filters — each reader still sees only what they may read.
+[Composable]
+public component SharedViewSettings(string appFilter = "The app's filter", string appFilterHint = "tag:refund") {
+  live var admin = AdministersInbox;
+  [SuppressWarning("ui-page-query-without-a-take")]   // edited in place: a new row joins only an every-row list; configuration, a handful by design
+  live var views = InboxView.Where(v => v.Owner == null).Include(v => v.Queue).Include(v => v.Tier)
+    .OrderBy(v => v.Position).ThenBy(v => v.Name).ToList();
+  live var queues = Queue.Where(q => q.Active).OrderBy(q => q.Level).ThenBy(q => q.Name).Take(200).ToList();
+  live var tiers = OrganizationTier.OrderBy(t => t.Rank).Take(100).ToList();
+
+  action AddView() { UnitOfWork.Mark("Add a view"); new InboxView { Name = "New view", Position = views.Count }; }
+  action Remove(InboxView v) { UnitOfWork.Mark("Remove " + v.Name); v.Delete(); }
+
+  render {
+    SettingsPage("Shared views", description: "Views everybody on the inbox sees in the rail. A view only filters: each reader sees in it only what they may read.") {
+      foreach (var v in views) {
+        SettingsSection(v.Name, locked: !admin, lockedBecause: "Only inbox admins change shared views.") {
+          Row(gap: 3, align: Align.End, wrap: Wrapping.Wrap) {
+            Stack(grow: 1, minW: "180px") { Field("Name", value: v.Name); }
+            Switch("In use", value: v.Active);
+          }
+          Row(gap: 3, align: Align.End, wrap: Wrapping.Wrap) {
+            Stack(minW: "150px") { Dropdown("Queue", value: v.Queue, options: queues.ToArray(), placeholder: "Every queue") { q => Text(q.Name); } }
+            Stack(minW: "130px") { Dropdown("Held by", value: v.Holder); }
+            Stack(minW: "130px") { Dropdown("At least", value: v.AtLeast, placeholder: "Any priority"); }
+            Stack(minW: "150px") { Dropdown("Tier", value: v.Tier, options: tiers.ToArray(), placeholder: "Any tier") { t => Text(t.Name); } }
+          }
+          Row(gap: 3, align: Align.End, wrap: Wrapping.Wrap) {
+            Switch("At risk only", value: v.AtRiskOnly);
+            Switch("Include waiting", value: v.IncludeWaiting);
+            Switch("Include done", value: v.IncludeDone);
+            Stack(w: "100px") { Field("Language", value: v.Language, placeholder: "any"); }
+            Stack(w: "120px") { Field("Kind", value: v.Kind, placeholder: "any"); }
+            Stack(minW: "160px") { Field(appFilter, value: v.AppFilter, placeholder: appFilterHint); }
+          }
+          Row { Button("Remove", onPress: () => Remove(v), tone: Tone.Ghost, size: Size.Sm, announceAs: "Remove " + v.Name); }
+        }
+      }
+      if (views.Count == 0) { Text("No shared views yet.", color: Colors.TextMuted); }
+      if (admin) { Row { Button("Add a view", onPress: AddView, tone: Tone.Ghost, size: Size.Sm); } }
+      SaveBar(saved: "Shared views saved.");
+    }
+  }
+}

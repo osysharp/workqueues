@@ -1,0 +1,15 @@
+namespace Osysharp.WorkQueues;
+
+/// Its policy says to tell the leads that a promise is at risk or missed — whom only the app knows.
+[Event("The leads are told of a promise")]
+public sealed class PromiseToldToLeads {
+  public WorkItem Item;
+  public SlaMetric? Metric;
+  public SlaMoment? Moment;
+  public override string Sentence() { return ToldLeadsWords(this); }
+
+  internal static string ToldLeadsWords(PromiseToldToLeads happened) {
+    if (happened.Metric == null || happened.Moment == null) { return "Something happened."; }
+    return $"Told the leads: {ServiceLevels.MomentWords(happened.Metric.Value, happened.Moment.Value)}.";
+  }
+}

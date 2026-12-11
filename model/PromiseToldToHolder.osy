@@ -1,0 +1,20 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+
+/// Its policy says to tell whoever holds it that a promise is at risk or missed — `Holder`, named `About` at the time.
+[Event("Whoever holds it is told of a promise")]
+public sealed class PromiseToldToHolder {
+  public WorkItem Item;
+  public Principal Holder;
+  public string About = "";
+  public SlaMetric? Metric;
+  public SlaMoment? Moment;
+  public override string Sentence() { return ToldHolderWords(this); }
+
+  internal static string ToldHolderWords(PromiseToldToHolder happened) {
+    var about = happened.About != "" ? happened.About : "somebody";
+    if (happened.Metric == null || happened.Moment == null) { return "Something happened."; }
+    return $"Told {about}: {ServiceLevels.MomentWords(happened.Metric.Value, happened.Moment.Value)}.";
+  }
+}

@@ -1,0 +1,19 @@
+namespace Osysharp.WorkQueues;
+
+/// One person on the inbox, as "Team load" shows them.
+public class TeamRow {
+  public Guid Person;
+  public string Name = "";
+  public int Load = 0;
+  public int Capacity = 0;
+  /// Of their load, how many are at risk or breached.
+  public int AtRisk = 0;
+  public Presence Status = Presence.Available;
+  public bool OnHours = true;
+  public bool Away = false;
+  public DateTime? AwayUntil;
+  /// Who covers for them while they are away — empty: their work goes back to the queue.
+  public string Cover = "";
+  /// The queues they work, by name — "Support · Billing".
+  public string Queues = "";
+}

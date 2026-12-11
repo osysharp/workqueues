@@ -1,0 +1,72 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+using Osysharp.Organizations;
+using Osysharp.Organizations.ServicePlans;
+
+/// ROUTING RULES — in order, where an arriving item goes and what it needs: conditions (words in the title, channel,
+/// organisation, tier, VIP, language, segment, kind) and a closed set of actions (a queue, a priority, a skill, a
+/// person), plus the app's own action in the app's own words — `appAction: "Tag it", appActionHint: "refund"` for a
+/// helpdesk whose `InboxRouting.Act` tags. The first match stops, unless it says to carry on.
+[Composable]
+public component RoutingRuleSettings(string appAction = "The app's action", string appActionHint = "tag:refund") {
+  live var admin = AdministersInbox;
+  [SuppressWarning("ui-page-query-without-a-take")]   // edited in place: a new row joins only an every-row list; configuration, a handful by design
+  live var rules = RoutingRule.Include(r => r.ToQueue).Include(r => r.Tier).Include(r => r.Organization)
+    .Include(r => r.NeedSkill).Include(r => r.AssignTo).OrderBy(r => r.Position).ThenBy(r => r.Name).ToList();
+  live var queues = Queue.Where(q => q.Active).OrderBy(q => q.Level).ThenBy(q => q.Name).Take(200).ToList();
+  live var tiers = OrganizationTier.OrderBy(t => t.Rank).Take(100).ToList();
+  live var skills = RoutingSkill.OrderBy(s => s.Kind).ThenBy(s => s.Name).Take(200).ToList();
+  live var workers = Principal.Where(p => QueueMember.Any(m => m.Member == p)).OrderBy(p => p.DisplayName).Take(500).ToList();
+
+  action AddRule() { UnitOfWork.Mark("Add a rule"); new RoutingRule { Name = "New rule", Position = rules.Count }; }
+  action Up(RoutingRule r) {
+    var above = rules.Where(x => x.Position < r.Position).OrderByDescending(x => x.Position).FirstOrDefault();
+    if (above == null) { return; }
+    UnitOfWork.Mark("Move " + r.Name + " up");
+    var p = above.Position;
+    above.Position = r.Position;
+    r.Position = p;
+  }
+  action Remove(RoutingRule r) { UnitOfWork.Mark("Remove " + r.Name); r.Delete(); }
+
+  render {
+    SettingsPage("Routing rules", description: "Where a new item goes and what it needs, in order. The first rule that matches decides, unless it says to carry on; an item no rule names goes to the default queue.") {
+      foreach (var r in rules) {
+        SettingsSection((r.Position + 1) + ". " + r.Name, description: "When " + r.When() + (r.Active ? "" : " — switched off"),
+                        locked: !admin, lockedBecause: "Only inbox admins change routing.") {
+          Row(gap: 3, align: Align.End, wrap: Wrapping.Wrap) {
+            Stack(grow: 1, minW: "180px") { Field("Name", value: r.Name); }
+            Switch("In use", value: r.Active);
+            Switch("Carry on to the next rule", value: r.ContinueAfter);
+          }
+          Text("When", fontWeight: FontWeight.Medium);
+          Row(gap: 3, align: Align.End, wrap: Wrapping.Wrap) {
+            Stack(grow: 1, minW: "200px") { Field("Words in the title", value: r.TitleContains, placeholder: "invoice|refund"); }
+            Stack(w: "110px") { Field("Channel", value: r.Channel, placeholder: "any"); }
+            Stack(minW: "150px") { Dropdown("Tier", value: r.Tier, options: tiers.ToArray(), placeholder: "Any tier") { t => Text(t.Name); } }
+            Stack(w: "100px") { Field("Language", value: r.Language, placeholder: "es"); }
+            Stack(w: "120px") { Field("Kind", value: r.Kind, placeholder: "any"); }
+            Switch("VIPs", value: r.ForVip);
+          }
+          Text("Then", fontWeight: FontWeight.Medium);
+          Row(gap: 3, align: Align.End, wrap: Wrapping.Wrap) {
+            Stack(minW: "160px") { Dropdown("Queue", value: r.ToQueue, options: queues.ToArray(), placeholder: "Leave it") { q => Text(q.Name); } }
+            Stack(minW: "130px") { Dropdown("Priority", value: r.SetPriority, placeholder: "Leave it"); }
+            Stack(minW: "160px") { Dropdown("Needs", value: r.NeedSkill, options: skills.ToArray(), placeholder: "No skill") { s => Text(s.Name); } }
+            Switch("Required", value: r.SkillRequired);
+            Stack(minW: "170px") { Dropdown("Give it to", value: r.AssignTo, options: workers.ToArray(), placeholder: "Nobody") { p => Text(p.DisplayName); } }
+            Stack(minW: "160px") { Field(appAction, value: r.AppAction, placeholder: appActionHint); }
+          }
+          Row(gap: 2) {
+            if (r.Position > 0) { Button("Move up", onPress: () => Up(r), tone: Tone.Ghost, size: Size.Sm, announceAs: "Move " + r.Name + " up"); }
+            Button("Remove", onPress: () => Remove(r), tone: Tone.Ghost, size: Size.Sm, announceAs: "Remove " + r.Name);
+          }
+        }
+      }
+      if (rules.Count == 0) { Text("No rules — every item lands in the default queue.", color: Colors.TextMuted); }
+      if (admin) { Row { Button("Add a rule", onPress: AddRule, tone: Tone.Ghost, size: Size.Sm); } }
+      SaveBar(saved: "Routing saved.");
+    }
+  }
+}

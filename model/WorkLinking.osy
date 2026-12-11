@@ -1,0 +1,178 @@
+namespace Osysharp.WorkQueues;
+
+/// Typed links between items: linking, unlinking and reading what an item is linked to.
+public static class WorkLinking {
+  /// Is an item in `h` finished — done, closed or cancelled — so that nothing is left to do on it?
+  internal static bool IsFinished(Handling h) {
+    return h == Handling.Done || h == Handling.Closed || h == Handling.Cancelled;
+  }
+
+  /// The kind the app declares under `key`, or null.
+  internal static LinkKind? LinkKindOf(string key) {
+    foreach (var k in App.Setting<InboxSetup>().Links.Kinds()) { if (k.Key == key) { return k; } }
+    return null;
+  }
+
+  /// The words a link of `key` is shown with, from one side — `back`: from the item it names. The key itself when the app
+  /// no longer declares it, so an old link still reads as something.
+  internal static string LinkWords(string key, bool back) {
+    var kind = LinkKindOf(key);
+    if (kind == null) { return key; }
+    if (back && !kind.Mutual && kind.Back != "") { return kind.Back; }
+    return kind.Says;
+  }
+
+  /// How an item is named in a link's sentence — its reference, else its title.
+  internal static string NameOfItem(WorkItem item) { return item.Reference != "" ? item.Reference : item.Title; }
+
+  /// Link `from` to `to` as `key` says — "#1043 duplicates #1042" is `WorkLinking.LinkItems(dup, original, "duplicate")`. Refused, with the
+  /// sentence that says why, for a kind the app does not declare, an item linked to itself, a link that already stands
+  /// (either way, for a mutual kind), a second link of a `One` kind, or a chain of one. Tells both items' history. Does not
+  /// commit.
+  public static WorkLink LinkItems(WorkItem from, WorkItem to, string key) {
+    var kind = LinkKindOf(key);
+    if (kind == null) { throw new ValidationException($"There is no kind of link called “{key}” here."); }
+    if (from.Id == to.Id) { throw new ValidationException("An item cannot be linked to itself."); }
+    var words = kind.Says;
+    if (WorkLink.Any(l => l.From == from && l.To == to && l.Kind == key)
+        || (kind.Mutual && WorkLink.Any(l => l.From == to && l.To == from && l.Kind == key))) {
+      throw new ValidationException($"{NameOfItem(from)} is already linked to {NameOfItem(to)} that way.");
+    }
+    if (!kind.Mutual && WorkLink.Any(l => l.From == to && l.To == from && l.Kind == key)) {
+      throw new ValidationException($"{NameOfItem(to)} is already “{words}” {NameOfItem(from)} — the link cannot run both ways.");
+    }
+    if (kind.One) {
+      var already = WorkLink.FirstOrDefault(l => l.From == from && l.Kind == key);
+      if (already != null) {
+        throw new ValidationException($"{NameOfItem(from)} is already “{words}” {NameOfItem(already.To)} — remove that link first.");
+      }
+      var onward = WorkLink.FirstOrDefault(l => l.From == to && l.Kind == key);
+      if (onward != null) {
+        throw new ValidationException($"{NameOfItem(to)} is itself “{words}” {NameOfItem(onward.To)} — link to {NameOfItem(onward.To)} instead.");
+      }
+      if (WorkLink.Any(l => l.To == from && l.Kind == key)) {
+        throw new ValidationException($"Other items are “{words}” {NameOfItem(from)}, so it cannot be “{words}” another — that would make a chain.");
+      }
+    }
+    var now = DateTime.UtcNow;
+    var link = new WorkLink { From = from, To = to, Kind = key, At = now, By = Session.CurrentUser };
+    Raise(new ItemLinked { Item = from, Link = key, Other = NameOfItem(to), OtherItem = to });
+    Raise(new ItemLinked { Item = to, Link = key, Other = NameOfItem(from), OtherItem = from, Back = true });
+    return link;
+  }
+
+  /// The items that link to `item` as `key` says — a problem's incidents, an original's duplicates.
+  [SuppressWarning("cost-unbounded-read")]   // one item's links of one kind, and the app acting on them must reach every one
+  public static List<WorkItem> LinkedFrom(WorkItem item, string key) {
+    return WorkLink.Where(l => l.To == item && l.Kind == key).Select(l => l.From).ToList();
+  }
+
+  /// The item `item` links to as `key` says — the problem an incident is of — or null.
+  public static WorkItem? LinkedTo(WorkItem item, string key) {
+    var link = WorkLink.FirstOrDefault(l => l.From == item && l.Kind == key);
+    return link == null ? null : link.To;
+  }
+
+  /// Every kind the app declares, from both sides, in its order and the reader's language — said once, on the server,
+  /// for a screen that shows links and offers them.
+  [Server, Authorize(IsAuthenticated)]
+  public static List<LinkChoice> AllLinkWords() {
+    List<LinkChoice> words = [];
+    foreach (var k in App.Setting<InboxSetup>().Links.Kinds()) {
+      words.Add(new LinkChoice { Key = k.Key, Reversed = false, Words = k.Says, Offered = k.Offered, Act = k.Act });
+      if (k.Mutual || k.Back == "") {
+        words.Add(new LinkChoice { Key = k.Key, Reversed = true, Words = k.Says, Offered = k.Offered, Repeats = true });
+      } else {
+        words.Add(new LinkChoice { Key = k.Key, Reversed = true, Words = k.Back, Offered = k.Offered });
+      }
+    }
+    return words;
+  }
+
+  /// The words `said` holds for a link of `key` seen from one side — the key itself for a kind the app no longer declares.
+  internal static string WordsOf(List<LinkChoice> said, string key, bool back) {
+    foreach (var c in said) { if (c.Key == key && c.Reversed == back) { return c.Words; } }
+    return key;
+  }
+
+  /// The step a link of `key` offers from one side ("Merge into") — empty when it offers none from there.
+  internal static string ActOf(List<LinkChoice> said, string key, bool back) {
+    foreach (var c in said) { if (c.Key == key && c.Reversed == back) { return c.Act; } }
+    return "";
+  }
+
+  /// People choose (and so may remove) a link of `key` — and of a kind the app no longer declares, which only a person can
+  /// tidy away.
+  internal static bool ChosenByPeople(List<LinkChoice> said, string key) {
+    foreach (var c in said) { if (c.Key == key) { return c.Offered; } }
+    return true;
+  }
+
+  /// `item`'s links, from both sides, each said in the reader's language — grouped by kind in the app's order, then
+  /// newest first. One read.
+  [SuppressWarning("cost-unbounded-read")]   // one item's links — the item shows every one
+  public static List<ItemLink> ItemLinksOf(Guid itemId) {
+    List<ItemLink> lines = [];
+    var kinds = App.Setting<InboxSetup>().Links.Kinds();
+    var rows = WorkLink.Where(l => l.From.Id == itemId || l.To.Id == itemId).Include(l => l.From).Include(l => l.To)
+      .OrderByDescending(l => l.At).ToList();
+    foreach (var k in kinds) {
+      foreach (var l in rows.Where(r => r.Kind == k.Key).ToList()) {
+        var back = l.To.Id == itemId;
+        var other = back ? l.From : l.To;
+        lines.Add(new ItemLink { Link = l.Id, Key = l.Kind, Words = LinkWords(l.Kind, back), Other = other.Id,
+                                 Reference = other.Reference, Title = other.Title, Handling = other.Handling,
+                                 Removable = k.Offered });
+      }
+    }
+    // A link of a kind the app no longer declares still shows, under its key, and may be removed.
+    foreach (var l in rows.Where(r => !kinds.Any(k => k.Key == r.Kind)).ToList()) {
+      var back = l.To.Id == itemId;
+      var other = back ? l.From : l.To;
+      lines.Add(new ItemLink { Link = l.Id, Key = l.Kind, Words = l.Kind, Other = other.Id, Reference = other.Reference,
+                               Title = other.Title, Handling = other.Handling, Removable = true });
+    }
+    return lines;
+  }
+
+  /// The items `words` names — a reference typed with or without its "#" ("1042", "#1042"), or words of a title — for
+  /// linking to `except`. The ten newest that match, never `except` itself. Only items the caller may read.
+  [Server, Authorize(IsAuthenticated)]
+  public static List<WorkPick> FindWork(string words, Guid except) {
+    var q = words.Trim();
+    List<WorkPick> picks = [];
+    if (q == "" || q == "#") { return picks; }
+    var bare = q.StartsWith("#") ? q.Substring(1) : q;
+    var lower = q.ToLower();
+    var found = WorkItem.Where(w => w.Id != except
+        && (w.Reference == q || w.Reference == "#" + bare || w.Reference.EndsWith(bare) || w.Title.ToLower().Contains(lower)))
+      .OrderByDescending(w => w.ArrivedAt).Take(10).ToList();
+    foreach (var w in found) {
+      picks.Add(new WorkPick { Item = w.Id, Reference = w.Reference, Title = w.Title, Handling = w.Handling });
+    }
+    return picks;
+  }
+
+  /// A person links `itemId` to `otherId` — `back`: the other item is the one that says it ("Duplicated by #1043" makes
+  /// #1043 the duplicate). Committed; refused with the sentence that says why.
+  [Authorize(WorksInbox)]
+  public static void LinkWork(Guid itemId, Guid otherId, string key, bool back = false) {
+    var kind = LinkKindOf(key);
+    if (kind != null && !kind.Offered) { throw new ValidationException("That kind of link is made by the app itself, not by hand."); }
+    var item = WorkItem.Single(w => w.Id == itemId);
+    var other = WorkItem.Single(w => w.Id == otherId);
+    if (back) { LinkItems(other, item, key); } else { LinkItems(item, other, key); }
+    UnitOfWork.Commit();
+  }
+
+  /// A person removes a link. Committed.
+  [Authorize(WorksInbox)]
+  public static void UnlinkWork(Guid linkId) {
+    var link = WorkLink.FirstOrDefault(l => l.Id == linkId);
+    if (link == null) { throw new ValidationException("That link was already removed."); }
+    var kind = LinkKindOf(link.Kind);
+    if (kind != null && !kind.Offered) { throw new ValidationException("That link was made by the app itself, and stays."); }
+    link.Unlink();
+    UnitOfWork.Commit();
+  }
+}

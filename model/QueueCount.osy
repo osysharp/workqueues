@@ -1,0 +1,10 @@
+namespace Osysharp.WorkQueues;
+
+/// One queue's count: its worked items, the unheld ones, and those at risk.
+public class QueueCount {
+  public Guid Queue;
+  public string Name = "";
+  public int Open = 0;
+  public int Unassigned = 0;
+  public int AtRisk = 0;
+}

@@ -1,0 +1,13 @@
+namespace Osysharp.WorkQueues;
+
+/// What the rail shows — every built-in view's count and each queue's, from ONE grouped read.
+public class InboxCounts {
+  public int Mine = 0;
+  public int Offered = 0;
+  public int Unassigned = 0;
+  public int Open = 0;
+  public int AtRisk = 0;
+  public int Waiting = 0;
+  public int Done = 0;
+  public List<QueueCount> Queues = new List<QueueCount>();
+}

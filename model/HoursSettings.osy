@@ -1,0 +1,4 @@
+namespace Osysharp.WorkQueues;
+
+[Route("/settings/hours")] [Layout(SettingsFrame)] [Authorize(WorksInbox)] [Render(CSR)] [Title("Business hours")]
+public component HoursSettings() { render { BusinessHoursSettings(); } }

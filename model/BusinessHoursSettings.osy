@@ -1,0 +1,98 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.ServiceHours;
+
+/// BUSINESS HOURS — the calendars promises count in: each one's zone and weekly hours, and the holidays its clocks stop
+/// for. A calendar with no hours runs around the clock.
+[Composable]
+public component BusinessHoursSettings() {
+  live var admin = AdministersInbox;
+  live var calendars = Osysharp.ServiceHours.ServiceHours.OrderBy(h => h.Name).ToList();
+  [SuppressWarning("ui-page-query-without-a-take")]   // edited in place: a new row joins only an every-row list; configuration, a handful by design
+  live var windows = ServiceWindow.Include(w => w.ServiceHours).OrderBy(w => w.Day).ThenBy(w => w.Start).ToList();
+  // The holidays still to come: one that is over stops no clock again, so the list does not grow with every year the
+  // desk has been open. Its row is kept — the page simply does not read it.
+  [SuppressWarning("ui-page-query-without-a-take")]   // edited in place: a new row joins only an every-row list; configuration, a handful by design
+  live var holidays = ServiceException.Where(e => e.To >= DateTime.UtcNow.Date).Include(e => e.ServiceHours)
+    .OrderBy(e => e.From).ToList();
+  string problem = "";
+  string opens = "08:00";
+  string closes = "17:00";
+  DayOfWeek day = DayOfWeek.Monday;
+  DateOnly? holidayFrom = null;
+  DateOnly? holidayTo = null;
+  string holidayName = "";
+
+  action AddCalendar() { UnitOfWork.Mark("Add hours"); new Osysharp.ServiceHours.ServiceHours { Name = "New hours", Zone = "UTC" }; }
+  action AddWindow(Osysharp.ServiceHours.ServiceHours h) {
+    problem = "";
+    var a = DeskWording.ClockFrom(opens);
+    var b = DeskWording.ClockFrom(closes);
+    if (a == null || b == null || b.Value <= a.Value) { problem = "Write the hours like 08:00 and 17:00, the second after the first."; return; }
+    UnitOfWork.Mark("Add hours on " + day);
+    new ServiceWindow { ServiceHours = h, Day = day, Start = a.Value, End = b.Value };
+  }
+  action RemoveWindow(ServiceWindow w) { UnitOfWork.Mark("Remove hours"); w.Delete(); }
+  action AddHoliday(Osysharp.ServiceHours.ServiceHours h) {
+    problem = "";
+    if (holidayFrom == null || holidayName.Trim() == "") { problem = "A holiday needs a first day and a name."; return; }
+    UnitOfWork.Mark("Add " + holidayName.Trim());
+    var from = holidayFrom.Value.ToDateTime(TimeOnly.MinValue);
+    var to = (holidayTo ?? holidayFrom).Value.ToDateTime(TimeOnly.MinValue);
+    new ServiceException { ServiceHours = h, From = from, To = to, IsClosed = true, Reason = holidayName.Trim() };
+    holidayName = "";
+  }
+  action RemoveHoliday(ServiceException e) { UnitOfWork.Mark("Remove " + e.Reason); e.Delete(); }
+
+  render {
+    SettingsPage("Business hours", description: "The calendars promises count in. A calendar with no hours runs around the clock; a holiday stops its clocks for the days it covers.") {
+      foreach (var h in calendars) {
+        SettingsSection(h.Name, description: "Hours in " + h.Zone.Id + ".", locked: !admin,
+                        lockedBecause: "Only inbox admins change business hours.") {
+          Row(gap: 3, align: Align.End, wrap: Wrapping.Wrap) {
+            Stack(grow: 1, minW: "180px") { Field("Name", value: h.Name); }
+            Text("Time zone " + h.Zone.Id, fontFamily: Font.Mono, fontSize: FontSize.Caption, color: Colors.TextMuted);
+          }
+          Stack(gap: 0, role: UiRole.List, label: h.Name + " hours") {
+            if (windows.Count(w => w.ServiceHours.Id == h.Id) == 0) {
+              Text("Around the clock — no hours set.", color: Colors.TextMuted, fontSize: FontSize.Caption);
+            }
+            foreach (var w in windows.Where(x => x.ServiceHours.Id == h.Id)) {
+              Row(gap: 3, align: Align.Center, py: 1, role: UiRole.ListItem, label: w.Day + " " + DeskWording.ClockText(w.Start)) {
+                Text(w.Day.ToString(), w: "120px");
+                Text(DeskWording.ClockText(w.Start) + "–" + DeskWording.ClockText(w.End), fontFamily: Font.Mono, grow: 1);
+                IconButton("Remove " + w.Day + " " + DeskWording.ClockText(w.Start), () => RemoveWindow(w), tone: Tone.Ghost, size: Size.Sm) {
+                  Icon(Icons.Close);
+                }
+              }
+            }
+          }
+          Row(gap: 2, align: Align.End, wrap: Wrapping.Wrap) {
+            Stack(minW: "150px") { Dropdown("Day", value: day); }
+            Stack(w: "96px") { Field("Opens", value: opens, placeholder: "08:00"); }
+            Stack(w: "96px") { Field("Closes", value: closes, placeholder: "17:00"); }
+            Button("Add hours", onPress: () => AddWindow(h), tone: Tone.Ghost, size: Size.Sm, announceAs: "Add hours to " + h.Name);
+          }
+          Text("Holidays", fontWeight: FontWeight.Medium, pt: 2);
+          foreach (var e in holidays.Where(x => x.ServiceHours.Id == h.Id)) {
+            Row(gap: 3, align: Align.Center, label: e.Reason) {
+              Text(e.Reason, grow: 1);
+              Text(e.From.ToString("d MMM yyyy") + (e.To > e.From ? " – " + e.To.ToString("d MMM") : ""), fontFamily: Font.Mono,
+                   fontSize: FontSize.Caption);
+              IconButton("Remove " + e.Reason, () => RemoveHoliday(e), tone: Tone.Ghost, size: Size.Sm) { Icon(Icons.Close); }
+            }
+          }
+          Row(gap: 2, align: Align.End, wrap: Wrapping.Wrap) {
+            Stack(minW: "160px") { DatePicker("First day", value: holidayFrom); }
+            Stack(minW: "160px") { DatePicker("Last day", value: holidayTo, clearable: true, placeholder: "Same day"); }
+            Stack(grow: 1, minW: "160px") { Field("Holiday", value: holidayName, placeholder: "New Year's Day"); }
+            Button("Add holiday", onPress: () => AddHoliday(h), tone: Tone.Ghost, size: Size.Sm, announceAs: "Add a holiday to " + h.Name);
+          }
+        }
+      }
+      if (problem != "") { Alert(problem, tone: Tone.Danger); }
+      if (admin) { Row { Button("Add business hours", onPress: AddCalendar, tone: Tone.Ghost, size: Size.Sm); } }
+      SaveBar(saved: "Business hours saved.");
+    }
+  }
+}

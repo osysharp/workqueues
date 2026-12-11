@@ -75,14 +75,14 @@ void a_contributed_bulk_action_changes_only_what_the_person_may() {
     var second = Proposed("Add a fourth approver", "Add Finance as a fourth approver over 10,000.");
     Proposed("Close the Malmö office", "Close the Malmö office in March.");
     Asked("Printer jams on page two");
-    TakeWork(first);
-    TakeWork(second);
+    WorkHolding.TakeWork(first);
+    WorkHolding.TakeWork(second);
     Workflow.Settle(first);
     Workflow.Settle(second);
   }
   runas (Rahul) {
     var third = Proposal.Single(p => p.Title == "Close the Malmö office");
-    TakeWork(third);
+    WorkHolding.TakeWork(third);
     Workflow.Settle(third);
   }
 

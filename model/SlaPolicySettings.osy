@@ -1,0 +1,165 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Organizations.ServicePlans;
+using Osysharp.ServiceHours;
+
+/// SLA POLICIES — what an item is promised: each policy's conditions (the most specific match wins), its three targets,
+/// the hours they count in, when a clock goes at risk, and what each clock does when it is at risk or breached. A tester
+/// answers "which policy applies to an item like this?" before anything is saved.
+[Composable]
+public component SlaPolicySettings() {
+  live var admin = AdministersInbox;
+  [SuppressWarning("ui-page-query-without-a-take")]   // edited in place: a new row joins only an every-row list; configuration, a handful by design
+  live var policies = SlaPolicy.Include(p => p.Tier).Include(p => p.Queue).Include(p => p.Hours)
+    .OrderBy(p => p.Position).ThenBy(p => p.Name).ToList();
+  [SuppressWarning("ui-page-query-without-a-take")]   // edited in place: a new row joins only an every-row list; configuration, a handful by design
+  live var targets = SlaTarget.Include(t => t.Policy).ToList();
+  live var tiers = OrganizationTier.OrderBy(t => t.Rank).Take(100).ToList();
+  live var queues = Queue.Where(q => q.Active).OrderBy(q => q.Level).ThenBy(q => q.Name).Take(200).ToList();
+  live var calendars = Osysharp.ServiceHours.ServiceHours.OrderBy(h => h.Name).ToList();
+  SlaPolicy? editing = null;
+  // ONE policy open at a time: the page reads as the list of promises, and opens to the fields of the one being changed.
+  Guid opened = Guid.Empty;
+  action Open(SlaPolicy p) { opened = opened == p.Id ? Guid.Empty : p.Id; }
+  // The steps are drawn only under the policy that is open, so only its steps are read — none while every policy is
+  // closed, and never every step in the table.
+  live var escalations = SlaEscalation.Where(e => e.Policy.Id == opened).Include(e => e.MoveTo).ToList();
+  decimal first = 0;
+  decimal next = 0;
+  decimal resolve = 0;
+  // The tester.
+  WorkPriority tryPriority = WorkPriority.Normal;
+  OrganizationTier? tryTier = null;
+  Queue? tryQueue = null;
+  string tryChannel = "";
+  bool tryVip = false;
+  string answer = "";
+
+  action Edit(SlaPolicy p) {
+    editing = p;
+    first = DeskWording.HoursOf(targets.Where(t => t.Policy.Id == p.Id && t.Metric == SlaMetric.FirstResponse).Select(t => t.Within).FirstOrDefault());
+    next = DeskWording.HoursOf(targets.Where(t => t.Policy.Id == p.Id && t.Metric == SlaMetric.NextResponse).Select(t => t.Within).FirstOrDefault());
+    resolve = DeskWording.HoursOf(targets.Where(t => t.Policy.Id == p.Id && t.Metric == SlaMetric.Resolution).Select(t => t.Within).FirstOrDefault());
+  }
+  action Apply() {
+    if (editing == null) { return; }
+    UnitOfWork.Mark("Change the times of " + editing.Name);
+    SetTarget(editing, SlaMetric.FirstResponse, first);
+    SetTarget(editing, SlaMetric.NextResponse, next);
+    SetTarget(editing, SlaMetric.Resolution, resolve);
+    editing = null;
+  }
+  void SetTarget(SlaPolicy p, SlaMetric metric, decimal hours) {
+    var t = targets.FirstOrDefault(x => x.Policy.Id == p.Id && x.Metric == metric);
+    if (hours <= 0) { if (t != null) { t.Delete(); } return; }
+    var within = TimeSpan.FromMinutes(Convert.ToDouble(hours) * 60.0);
+    if (t == null) { new SlaTarget { Policy = p, Metric = metric, Within = within }; } else { t.Within = within; }
+  }
+  action Cancel() { editing = null; }
+  action AddPolicy() {
+    UnitOfWork.Mark("Add a policy");
+    new SlaPolicy { Name = "New policy", Position = policies.Count };
+  }
+  action AddEscalation(SlaPolicy p) {
+    UnitOfWork.Mark("Add a step to " + p.Name);
+    new SlaEscalation { Policy = p, Metric = SlaMetric.FirstResponse, When = SlaMoment.Breached, Action = SlaAction.TellLeads };
+  }
+  action RemoveEscalation(SlaEscalation e) { UnitOfWork.Mark("Remove a step"); e.Delete(); }
+  action Try() {
+    answer = ServiceLevels.WhichPolicy(tryPriority, tryTier == null ? null : tryTier.Id, tryQueue == null ? null : tryQueue.Id, tryChannel, "", tryVip);
+  }
+
+  render {
+    SettingsPage("SLA policies", description: "What an item is promised: a first response, every next response, and resolution — counted in business hours, paused while it waits on the requester. The most specific policy that matches wins.") {
+      SettingsSection("Which policy applies?", description: "Describe an item; see the promise it would get.") {
+        Row(gap: 3, align: Align.End, wrap: Wrapping.Wrap) {
+          Stack(minW: "140px") { Dropdown("Priority", value: tryPriority); }
+          Stack(minW: "160px") { Dropdown("Tier", value: tryTier, options: tiers.ToArray(), placeholder: "The default tier") { t => Text(t.Name); } }
+          Stack(minW: "160px") { Dropdown("Queue", value: tryQueue, options: queues.ToArray(), placeholder: "Any queue") { q => Text(q.Name); } }
+          Stack(w: "120px") { Field("Channel", value: tryChannel, placeholder: "email"); }
+          Switch("A VIP", value: tryVip);
+          Button("Which policy?", onPress: Try, tone: Tone.Primary, size: Size.Sm);
+        }
+        if (answer != "") {
+          Row(gap: 2, align: Align.Start, p: 3, rounded: Radius.Md, bg: Colors.Primary.Subtle, animation: KitArrive,
+              role: UiRole.Status) {
+            Icon(Icons.Timer, size: 16, color: Colors.Primary);
+            Text(answer, fontSize: FontSize.Label);
+          }
+        }
+      }
+      foreach (var p in policies) {
+        SettingsSection(p.Name, description: "For " + p.ConditionsOf() + (p.Active ? "" : " — switched off"),
+                        locked: !admin, lockedBecause: "Only inbox admins change what is promised.") {
+          // What it promises, at a glance — and the hours it counts in.
+          Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap) {
+            Lamp(lit: p.Active, tone: Tone.Primary);
+            Text(string.Join(" · ", targets.Where(t => t.Policy.Id == p.Id).OrderBy(t => t.Metric)
+                   .Select(t => t.Metric.Label + " " + ServiceLevels.BudgetWords(t.Within)).ToList()),
+                 fontFamily: Font.Mono, fontSize: FontSize.Caption, color: Colors.OnSurface, grow: 1);
+            Text(p.Hours == null ? "around the clock" : "in " + p.Hours.Name, fontSize: FontSize.Caption, color: Colors.TextMuted);
+            Button(opened == p.Id ? "Close" : "Change", onPress: () => Open(p), tone: Tone.Ghost, size: Size.Sm,
+                   announceAs: (opened == p.Id ? "Close " : "Change ") + p.Name);
+          }
+          if (opened == p.Id) {
+          Stack(gap: 3, animation: KitArrive) {
+          Row(gap: 3, align: Align.End, wrap: Wrapping.Wrap) {
+            Stack(grow: 1, minW: "180px") { Field("Name", value: p.Name); }
+            Switch("In use", value: p.Active);
+          }
+          Row(gap: 3, align: Align.End, wrap: Wrapping.Wrap) {
+            Stack(minW: "130px") { Dropdown("Priority", value: p.Priority, placeholder: "Any") ; }
+            Stack(minW: "150px") { Dropdown("Tier", value: p.Tier, options: tiers.ToArray(), placeholder: "Any tier") { t => Text(t.Name); } }
+            Stack(minW: "150px") { Dropdown("Queue", value: p.Queue, options: queues.ToArray(), placeholder: "Any queue") { q => Text(q.Name); } }
+            Stack(w: "110px") { Field("Channel", value: p.Channel, placeholder: "any"); }
+            Stack(w: "120px") { Field("Kind", value: p.Kind, placeholder: "any"); }
+            Switch("VIPs only", value: p.ForVip);
+          }
+          Row(gap: 3, align: Align.End, wrap: Wrapping.Wrap) {
+            Stack(minW: "200px") {
+              Dropdown("Counted in", value: p.Hours, options: calendars.ToArray(), placeholder: "Around the clock") { h => Text(h.Name); }
+            }
+            Switch("Waiting on others pauses resolution", value: p.PauseWhileWaitingOnOthers);
+          }
+          Row(gap: 2, align: Align.Center) {
+            Text(string.Join(" · ", targets.Where(t => t.Policy.Id == p.Id).OrderBy(t => t.Metric)
+                   .Select(t => t.Metric.Label + " " + ServiceLevels.BudgetWords(t.Within)).ToList()),
+                 fontFamily: Font.Mono, fontSize: FontSize.Caption, color: Colors.TextSecondary, grow: 1);
+            Button("Times", onPress: () => Edit(p), tone: Tone.Ghost, size: Size.Sm, announceAs: "Times of " + p.Name);
+          }
+          Text("When a clock is at risk or breached", fontWeight: FontWeight.Medium, pt: 2);
+          Stack(gap: 0, role: UiRole.List, label: "Steps of " + p.Name) {
+            foreach (var e in escalations) {
+              Row(gap: 2, align: Align.End, wrap: Wrapping.Wrap, py: 1, borderBW: 1, border: Colors.Border, role: UiRole.ListItem,
+                  label: e.Metric.Label + " " + e.When.Label + ": " + e.Action.Label) {
+                Stack(minW: "150px") { Dropdown("Promise", value: e.Metric); }
+                Stack(minW: "120px") { Dropdown("When", value: e.When); }
+                Stack(minW: "170px") { Dropdown("Then", value: e.Action); }
+                if (e.Action == SlaAction.MoveTo) {
+                  Stack(minW: "150px") { Dropdown("To", value: e.MoveTo, options: queues.ToArray(), placeholder: "A queue") { q => Text(q.Name); } }
+                }
+                IconButton("Remove this step", () => RemoveEscalation(e), tone: Tone.Ghost, size: Size.Sm) { Icon(Icons.Close); }
+              }
+            }
+          }
+          Row { Button("Add a step", onPress: () => AddEscalation(p), tone: Tone.Ghost, size: Size.Sm, announceAs: "Add a step to " + p.Name); }
+          }
+          }
+        }
+      }
+      if (admin) { Row { Button("Add a policy", onPress: AddPolicy, tone: Tone.Ghost, size: Size.Sm); } }
+      SaveBar(saved: "SLA policies saved.");
+    }
+    if (editing != null) {
+      Dialog("Times of " + editing.Name, onDismiss: Cancel, subtitle: "In hours of the policy's hours. 0: not promised.") {
+        DecimalField("First response", value: first, unit: "h", min: 0);
+        DecimalField("Every next response", value: next, unit: "h", min: 0);
+        DecimalField("Resolution", value: resolve, unit: "h", min: 0);
+        Row(gap: 2, justify: Justify.End) {
+          Button("Cancel", onPress: Cancel, tone: Tone.Ghost);
+          Button("Use these times", onPress: Apply, tone: Tone.Primary);
+        }
+      }
+    }
+  }
+}

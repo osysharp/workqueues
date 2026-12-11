@@ -1,0 +1,8 @@
+namespace Osysharp.WorkQueues;
+
+/// The app's own filters for saved views — a view whose `AppFilter` is "tag:refund" shows the items `Narrow` names.
+public class InboxViews {
+  /// The ids of the items the app's own filter `appFilter` keeps. Default: none — an app filter the app does not
+  /// understand shows nothing rather than everything.
+  public virtual List<Guid> Narrow(string appFilter) { return new List<Guid>(); }
+}

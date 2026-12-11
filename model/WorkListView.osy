@@ -1,0 +1,364 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+using Osysharp.Organizations;
+using Osysharp.Organizations.ServicePlans;
+
+/// One view's list — `WorkList`'s body; a change of `view` starts it over in place (its `on change`).
+[Composable]
+internal component WorkListView(string view, Func<WorkRow, string> hrefOf, Guid open, string title = "",
+                              Func<Guid, string>? whoFor = null, BulkMenu? more = null,
+                              Action<Guid, List<Guid>>? onMore = null, bool titled = true,
+                              Action<List<Guid>, string>? onShown = null, List<Guid>? whoMatches = null) {
+  // The reader's own order and density, kept in their browser — a compact desk stays compact.
+  [Remembered] WorkSort sort = WorkSort.Due;
+  [Remembered] bool compact = false;
+  string search = "";
+  Guid cursor = Guid.Empty;
+  List<Guid> picked = [];
+  string menu = "";
+  string said = "";
+  List<Guid> kept = [];
+  // How many rows the list reads — the window. "Show more" widens it.
+  int limit = DeskWording.WorkWindow();
+
+  live var me = Session.CurrentUser;
+  live var meId = me == null ? Guid.Empty : me.Id;
+  // A queue ("q-…") or a saved view ("v-…"), else a built-in view.
+  live var queueId = WorkDesk.IdAfter(view, "q-");
+  live var savedId = WorkDesk.IdAfter(view, "v-");
+  // …or one organisation's work ("o-…", what "My accounts" opens).
+  live var orgId = WorkDesk.IdAfter(view, "o-");
+  live var builtIn = WorkDesk.BuiltInNamed(view);
+  live var accounts = AccountTeamMember.Where(m => m.Member.Id == meId).Select(m => m.Organization.Id).ToList();
+  live var queues = Queue.Where(q => q.Active).OrderBy(q => q.Level).ThenBy(q => q.Position).ThenBy(q => q.Name).Take(200).ToList();
+  live var saved = InboxView.Where(v => v.Id == savedId).Include(v => v.Queue).Include(v => v.Tier)
+    .Include(v => v.Organization).ToList();
+  live var orgNamed = Organization.Where(o => o.Id == orgId).Select(o => o.Name).ToList();
+
+  // ── the view, asked of the database: which items, in what order, how many — and only the window is read ────────
+  live var f = WorkDesk.FilterOf(view, saved.Count > 0 ? saved[0] : null);
+  live var phases = f.Phases;
+  live var heldBy = f.HeldBy;
+  live var offeredToMe = f.OfferedToMe;
+  live var atRiskOnly = f.AtRiskOnly;
+  live var myAccounts = f.MyAccounts;
+  live var inQueue = f.Queue;
+  live var forOrg = f.Organization;
+  live var tier = f.Tier;
+  live var atLeast = f.AtLeast;
+  live var language = f.Language;
+  live var segment = f.Segment;
+  live var kind = f.Kind;
+  live var appFilter = f.AppFilter;
+  live var nothing = f.Nothing;
+  live var q = search.Trim().ToLower();
+  live var also = whoMatches ?? new List<Guid>();
+  live var owing = DeskWording.OwingPhases();
+  // The count the header shows — the database counts; no row is read for it.
+  live var total = WorkItem.Count(w => !nothing && phases.Contains(w.Handling)
+      && (heldBy != Holder.Me || w.Assignee.Id == meId) && (heldBy != Holder.Nobody || w.Assignee == null)
+      && (!offeredToMe || w.OfferedTo.Id == meId) && (!atRiskOnly || w.Sla != SlaState.OnTrack)
+      && (!myAccounts || accounts.Contains(w.Organization.Id))
+      && (inQueue == Guid.Empty || w.Queue.Id == inQueue) && (forOrg == Guid.Empty || w.Organization.Id == forOrg)
+      && (tier == "" || w.Organization.Tier.Name == tier) && (atLeast < 0 || (int)w.Priority >= atLeast)
+      && (language == "" || w.Language == language) && (segment == "" || w.Segment == segment)
+      && (kind == "" || w.Kind == kind) && (!appFilter || kept.Contains(w.Id))
+      && (q == "" || w.Title.ToLower().Contains(q) || w.Reference.ToLower().Contains(q)
+          || w.Organization.Name.ToLower().Contains(q) || w.Requester.DisplayName.ToLower().Contains(q) || also.Contains(w.Id)));
+  // The window — the same rule, ordered as the reader chose, the first `limit` rows.
+  live var window = WorkItem.Where(w => !nothing && phases.Contains(w.Handling)
+      && (heldBy != Holder.Me || w.Assignee.Id == meId) && (heldBy != Holder.Nobody || w.Assignee == null)
+      && (!offeredToMe || w.OfferedTo.Id == meId) && (!atRiskOnly || w.Sla != SlaState.OnTrack)
+      && (!myAccounts || accounts.Contains(w.Organization.Id))
+      && (inQueue == Guid.Empty || w.Queue.Id == inQueue) && (forOrg == Guid.Empty || w.Organization.Id == forOrg)
+      && (tier == "" || w.Organization.Tier.Name == tier) && (atLeast < 0 || (int)w.Priority >= atLeast)
+      && (language == "" || w.Language == language) && (segment == "" || w.Segment == segment)
+      && (kind == "" || w.Kind == kind) && (!appFilter || kept.Contains(w.Id))
+      && (q == "" || w.Title.ToLower().Contains(q) || w.Reference.ToLower().Contains(q)
+          || w.Organization.Name.ToLower().Contains(q) || w.Requester.DisplayName.ToLower().Contains(q) || also.Contains(w.Id)))
+    // Due first: a missed promise still owed (the longest missed first), then the soonest due, then the rest, oldest
+    // first (`DeskWording.DueRank`). Priority: the most urgent, then the soonest due. Newest / oldest: by arrival.
+    .OrderBy(w => sort == WorkSort.Due
+        ? (owing.Contains(w.Handling) && w.MissedAt != null ? 0 : owing.Contains(w.Handling) && w.DueNext != null ? 1 : 2)
+        : sort == WorkSort.Priority ? 10 - (int)w.Priority : 0)
+    .ThenBy(w => sort == WorkSort.Priority && w.DueNext == null ? 1 : 0)
+    .ThenBy(w => sort == WorkSort.Due ? w.MissedAt ?? w.DueNext : sort == WorkSort.Priority ? w.DueNext : null)
+    .ThenByDescending(w => sort == WorkSort.Newest ? w.ArrivedAt : DateTime.MinValue)
+    .ThenBy(w => w.ArrivedAt)
+    .Take(limit)
+    .Include(w => w.Assignee).Include(w => w.Requester).Include(w => w.OfferedTo).Include(w => w.Organization)
+    .Include(w => w.Organization.Tier).Include(w => w.Queue)
+    .ToList();
+  live var ids = window.Select(w => w.Id).ToList();
+  // The window's own promises — what runs (the countdown), what was missed (the lateness), whether any ever was — and
+  // its live offers. Read for the rows shown, never for the desk.
+  live var clocks = SlaClock.Where(c => ids.Contains(c.Item.Id) && (c.Outcome == ClockOutcome.Running || c.BreachedAt != null)).ToList();
+  live var offers = RoutingOffer.Where(o => o.State == OfferState.Offered && ids.Contains(o.Item.Id)).ToList();
+
+  live var shown = window.Select(w => WorkDesk.RowOf(w, clocks, offers, whoFor)).ToList();
+  live var heading = title != "" ? title
+    : savedId != Guid.Empty ? (saved.Count > 0 ? saved[0].Name : "Saved view")
+    : queueId != Guid.Empty ? queues.Where(q => q.Id == queueId).Select(q => q.Name).FirstOrDefault() ?? "Queue"
+    : orgId != Guid.Empty ? orgNamed.FirstOrDefault() ?? "Account"
+    : builtIn.Label;
+  // Who the selected can be handed to: everybody who works a queue (each hand-on still asks whether they may hold it).
+  live var people = Principal.Where(p => QueueMember.Any(m => m.Member == p && m.Active)).OrderBy(p => p.DisplayName).Take(500).ToList();
+  live var hrefs = shown.Select(r => hrefOf(r)).ToList();
+
+  // ── the clock — one per list, coarse, so a row's countdown costs nothing per row ────────────────────────────────
+  DateTime now = DateTime.UtcNow;
+  on every (TimeSpan.FromSeconds(15)) { now = DateTime.UtcNow; }
+  // ⚑ A CHANGE OF VIEW STARTS THE LIST OVER, IN PLACE: its cursor, its picks, its search and its window belong to the
+  //   view they were made in, and the app's own filter of a saved view (the app's code, asked on the server) is asked
+  //   again for the new one. The list itself — its head, its toolbar, its bulk bar — stays on the screen and is patched:
+  //   only the rows change (D-REDRAW, a move between views redraws nothing that shows the same thing).
+  on change {
+    search = ""; cursor = Guid.Empty; picked = []; menu = ""; said = ""; limit = DeskWording.WorkWindow();
+    kept = savedId != Guid.Empty ? WorkDesk.AppFilteredBy(savedId) : new List<Guid>();
+  }
+  // The app hears which rows are shown and what the list is filtered by — it names those rows (`whoFor`) and finds
+  // items by who they are for (`whoMatches`).
+  on change { if (onShown != null) { onShown(ids, q); } }
+
+  // ── keyboard and selection ───────────────────────────────────────────────────────────────────────────────────
+  int CursorAt() {
+    for (var i = 0; i < shown.Count; i++) {
+      if (shown[i].Id == cursor || (cursor == Guid.Empty && shown[i].Id == open)) { return i; }
+    }
+    return -1;
+  }
+  action Move(int by) {
+    if (shown.Count == 0) { return; }
+    var at = CursorAt() + by;
+    if (at < 0) { at = 0; }
+    if (at >= shown.Count) { at = shown.Count - 1; }
+    cursor = shown[at].Id;
+    if (open != Guid.Empty) { Navigation.Go(hrefs[at]); }
+  }
+  action Down() { Move(1); }
+  action Up() { Move(-1); }
+  action OpenCursor() {
+    if (shown.Count == 0) { return; }
+    var at = CursorAt();
+    Navigation.Go(hrefs[at < 0 ? 0 : at]);
+  }
+  action Pick(Guid id) {
+    List<Guid> next = [];
+    var had = false;
+    foreach (var x in picked) { if (x == id) { had = true; } else { next.Add(x); } }
+    if (!had) { next.Add(id); }
+    picked = next;
+  }
+  action PickCursor() { var at = CursorAt(); if (at >= 0) { Pick(shown[at].Id); } }
+  action PickAll() {
+    if (picked.Count == shown.Count) { picked = []; return; }
+    List<Guid> all = [];
+    foreach (var r in shown) { all.Add(r.Id); }
+    picked = all;
+  }
+  action ClearPicked() { picked = []; menu = ""; }
+  action Toggle(string which) { menu = menu == which ? "" : which; }
+  action CloseMenu() { menu = ""; }
+  action SortBy(WorkSort s) { sort = s; menu = ""; }
+  action ToggleCompact() { compact = !compact; menu = ""; }
+  action ShowMore() { limit = limit + DeskWording.WorkWindow(); }
+
+  // ── what the keys and the bulk bar do ────────────────────────────────────────────────────────────────────────
+  /// The picked items — or, with nothing picked, the one under the cursor.
+  List<Guid> Targets() {
+    if (picked.Count > 0) { return picked; }
+    var at = CursorAt();
+    List<Guid> one = [];
+    if (at >= 0) { one.Add(shown[at].Id); }
+    return one;
+  }
+  action Take() {
+    said = "";
+    var ids = Targets();
+    if (ids.Count == 0) { return; }
+    try {
+      if (ids.Count == 1) {
+        var row = shown.First(r => r.Id == ids[0]);
+        WorkHolding.TakeWork(WorkItem.Single(w => w.Id == row.Id), row.HolderId);
+        said = "Taken: " + row.Title + ".";
+      } else { said = DeskWording.BulkSentence(WorkHolding.TakeAll(ids), "Taken"); }
+      picked = [];
+    } catch (Exception ex) { said = ex.Message; }
+  }
+  action HandTo(Guid person) {
+    said = ""; menu = "";
+    try { said = DeskWording.BulkSentence(WorkHolding.HandAllTo(Targets(), person), "Handed on"); picked = []; }
+    catch (Exception ex) { said = ex.Message; }
+  }
+  action MoveTo(Guid queue) {
+    said = ""; menu = "";
+    try { said = DeskWording.BulkSentence(WorkHolding.MoveAll(Targets(), queue), "Moved"); picked = []; }
+    catch (Exception ex) { said = ex.Message; }
+  }
+  action PriorityTo(WorkPriority p) {
+    said = ""; menu = "";
+    try { said = DeskWording.BulkSentence(WorkHolding.PrioritiseAll(Targets(), p), "Priority set on"); picked = []; }
+    catch (Exception ex) { said = ex.Message; }
+  }
+  /// The app's own change (`onMore`, handed in from the menu) to the picked items: it says how it went; the pick is spent.
+  action MoreTo(Action<Guid, List<Guid>> apply, Guid choice) {
+    said = ""; menu = "";
+    apply(choice, Targets());
+    picked = [];
+  }
+  action OpenMore() { Toggle("more"); }
+  /// The kind key the picked items share — "" when they differ, or have none. What a contributed bulk action is told.
+  string PickedKind() {
+    var kinds = shown.Where(r => picked.Contains(r.Id)).Select(r => r.Kind).Distinct().ToList();
+    return kinds.Count == 1 ? kinds[0] : "";
+  }
+  /// A contributed bulk action (`WorkBulkAction`) is finished: say how it went; the pick is spent.
+  action BulkDone(string sentence) { said = sentence; picked = []; menu = ""; }
+  action EscalateThem() {
+    said = ""; menu = "";
+    try { said = DeskWording.BulkSentence(WorkHolding.EscalateAll(Targets(), "Escalated from the list"), "Escalated"); picked = []; }
+    catch (Exception ex) { said = ex.Message; }
+  }
+  action OpenHand() { Toggle("hand"); }
+  action OpenMove() { Toggle("move"); }
+  action OpenPriority() { Toggle("priority"); }
+
+  render {
+    Stack(gap: 0, h: "100%", minH: "0", bg: Colors.Surface, role: UiRole.Region, label: "Work") {
+      // ── the head: which view, how many, how ordered ──────────────────────────────────────────────────────────
+      Stack(gap: 2, px: 4, pt: 3, pb: 2, borderBW: 1, border: Colors.Border) {
+        Row(gap: 2, align: Align.Center) {
+          if (shown.Count > 0) {
+            PickMark(picked.Count > 0 && picked.Count == shown.Count, PickAll,
+                     picked.Count > 0 && picked.Count == shown.Count ? "Select none" : "Select all");
+          }
+          if (titled) {
+            Text(heading, fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold, letterSpacing: "-0.01em",
+                 whiteSpace: WhiteSpace.Nowrap, overflow: Overflow.Hidden, textOverflow: TextOverflow.Ellipsis, minW: "0");
+            Text(total.ToString(), fontFamily: Font.Mono, fontSize: FontSize.Caption, color: Colors.TextMuted,
+                 fontVariant: FontVariant.TabularNums, animation: KitNudge, animationKey: total, label: total + " items");
+          } else {
+            // The header above already names the view; the list says how much is in it.
+            Text(total == 1 ? "1 item" : total + " items", fontSize: FontSize.Label, color: Colors.TextSecondary,
+                 fontVariant: FontVariant.TabularNums, animation: KitNudge, animationKey: total);
+          }
+          Spacer();
+          Box(position: Position.Relative) {
+            Button(sort.Label, onPress: () => Toggle("sort"), tone: Tone.Ghost, size: Size.Sm);
+            if (menu == "sort") {
+              Backdrop(CloseMenu);
+              Menu(from: MenuFrom.BelowEnd, label: "Order by") {
+                foreach (var s in WorkSort.Members) { MenuItem(s.Label, () => SortBy(s), checked: sort == s); }
+                Divider();
+                MenuItem("Compact rows", ToggleCompact, toggled: compact);
+              }
+            }
+          }
+        }
+        Row(gap: 1, align: Align.Center) {
+          Box(grow: 1, minW: "0") {
+            Input(value: search, placeholder: "Filter this view", label: "Filter this view", w: "100%", h: "30px", px: 2,
+                  rounded: Radius.Md, borderW: 1, border: Colors.Border, bg: Colors.Bg, fontSize: FontSize.Label);
+          }
+          // The keyboard, as visible controls — a key is a button's own, so it can never do what the button does not.
+          // ⚠ Drawn at every width. `Layout.AtLeast` measures the CONTAINER, and a 440px list pane on a wide screen is
+          //   narrower than a tablet — gating these on it took the keyboard away on exactly the desk that has one.
+          IconButton("Previous", Up, size: Size.Sm, tone: Tone.Ghost, shortcut: "K") { Icon(Icons.ChevronUp); }
+          IconButton("Next", Down, size: Size.Sm, tone: Tone.Ghost, shortcut: "J") { Icon(Icons.ChevronDown); }
+          IconButton("Select", PickCursor, size: Size.Sm, tone: Tone.Ghost, shortcut: "X") { Icon(Icons.Check); }
+          IconButton("Open", OpenCursor, size: Size.Sm, tone: Tone.Ghost, shortcut: "Enter") { Icon(Icons.ChevronRight); }
+          IconButton("Take", Take, size: Size.Sm, tone: Tone.Ghost, shortcut: "T") { Icon(Icons.UserPlus); }
+        }
+      }
+
+      // ── many at once ─────────────────────────────────────────────────────────────────────────────────────────
+      if (picked.Count > 0) {
+        Row(gap: 1, align: Align.Center, px: 4, py: 2, bg: Colors.Primary.Subtle, borderBW: 1, border: Colors.Border,
+            role: UiRole.Toolbar, label: "Selected", animation: KitArrive, wrap: Wrapping.Wrap) {
+          Text(picked.Count == shown.Count ? "All " + shown.Count + " selected" : picked.Count + " selected",
+               fontSize: FontSize.Label, fontWeight: FontWeight.Medium, mr: 2);
+          Spacer();
+          Button("Take", onPress: Take, size: Size.Sm, tone: Tone.Ghost);
+          Box(position: Position.Relative) {
+            Button("Hand to…", onPress: OpenHand, size: Size.Sm, tone: Tone.Ghost, shortcut: "A");
+            if (menu == "hand") {
+              Backdrop(CloseMenu);
+              Menu(from: MenuFrom.BelowEnd, label: "Hand the selected to") {
+                foreach (var p in people) { MenuItem(p.DisplayName, () => HandTo(p.Id), icon: Icons.User); }
+              }
+            }
+          }
+          Box(position: Position.Relative) {
+            Button("Move to…", onPress: OpenMove, size: Size.Sm, tone: Tone.Ghost, shortcut: "M");
+            if (menu == "move") {
+              Backdrop(CloseMenu);
+              Menu(from: MenuFrom.BelowEnd, label: "Move the selected to") {
+                foreach (var q in queues) { MenuItem(q.Name, () => MoveTo(q.Id), icon: Icons.Inbox); }
+              }
+            }
+          }
+          Box(position: Position.Relative) {
+            Button("Priority", onPress: OpenPriority, size: Size.Sm, tone: Tone.Ghost, shortcut: "P");
+            if (menu == "priority") {
+              Backdrop(CloseMenu);
+              Menu(from: MenuFrom.BelowEnd, label: "Priority of the selected") {
+                foreach (var p in WorkPriority.Members) { MenuItem(p.Label, () => PriorityTo(p)); }
+              }
+            }
+          }
+          if (more != null && onMore != null) {
+            Box(position: Position.Relative) {
+              Button(more.Label, onPress: OpenMore, size: Size.Sm, tone: Tone.Ghost);
+              if (menu == "more") {
+                Backdrop(CloseMenu);
+                Menu(from: MenuFrom.BelowEnd, label: more.Label + " of the selected") {
+                  foreach (var c in more.Choices) { MenuItem(c.Label, () => MoreTo(onMore, c.Id)); }
+                }
+              }
+            }
+          }
+          // What other kits, and the app, do to many items of their kind — each draws its own button, or nothing.
+          WorkBulkAction(PickedKind(), picked, BulkDone);
+          Button("Escalate", onPress: EscalateThem, size: Size.Sm, tone: Tone.Ghost, shortcut: "E");
+          IconButton("Clear selection", ClearPicked, size: Size.Sm, tone: Tone.Ghost) { Icon(Icons.Close); }
+        }
+      }
+      if (said != "") {
+        Box(px: 4, py: 2, borderBW: 1, border: Colors.Border, animation: KitArrive) {
+          Text(said, fontSize: FontSize.Label, color: Colors.TextSecondary, role: UiRole.Status);
+        }
+      }
+
+      // ── the rows ─────────────────────────────────────────────────────────────────────────────────────────────
+      Box(grow: 1, minH: "0", overflowY: Overflow.Auto, role: (shown.Count == 0) ? UiRole.Group : UiRole.List, label: heading + " list") {
+        if (shown.Count == 0) {
+          Box(p: 6) { EmptyState(search != "" ? "Nothing matches" : "Nothing here", body: DeskWording.EmptyLine(view)); }
+        }
+        // ⚑ ONE CONTAINER FOR EVERY VIEW, ROWS KEYED BY THEIR ITEM: switching views keeps a row the new view shows too
+        //   (patched, never drawn twice) and takes out the rows it does not.
+        Stack(gap: 0) {
+          foreach (var r in shown) {
+            // What just arrived drops into place; everything already there on load stays still. What leaves the
+            // view (taken by a colleague, moved, done) slides out and the rows below close the gap.
+            if (DeskWording.JustArrived(r, now)) {
+              Box(animation: KitArrive, exitAnimation: KitLeave) {
+                WorkLine(r, hrefOf(r), DeskWording.MarkOf(r.Id, open, cursor, picked), picked.Contains(r.Id), now, Pick, compact);
+              }
+            } else {
+              Box(exitAnimation: KitLeave) {
+                WorkLine(r, hrefOf(r), DeskWording.MarkOf(r.Id, open, cursor, picked), picked.Contains(r.Id), now, Pick, compact);
+              }
+            }
+          }
+        }
+        // The window ends before the view does: the next rows are read only when somebody asks for them.
+        if (total > shown.Count) {
+          Row(justify: Justify.Center, py: 3) {
+            Button("Show " + Math.Min(DeskWording.WorkWindow(), total - shown.Count) + " more", onPress: ShowMore, tone: Tone.Ghost, size: Size.Sm);
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+namespace Osysharp.WorkQueues;
+
+/// What the app says the item is waiting on — `item.WaitOn(WaitFor.Requester)`.
+public enum WaitFor {
+  /// The requester: more information, a confirmation. Every clock pauses.
+  [Label("The requester")] Requester,
+  /// Somebody else: a vendor, another team. Resolution runs unless the policy pauses it.
+  [Label("Somebody else")] Others,
+  /// Nobody — held by agreement, a legal hold. Every clock pauses.
+  [Label("On hold")] Pause,
+}

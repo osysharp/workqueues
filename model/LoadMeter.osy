@@ -1,0 +1,11 @@
+namespace Osysharp.WorkQueues;
+
+/// A thin meter — load against capacity — amber when full.
+[Composable]
+internal component LoadMeter(int percent, bool full) {
+  render {
+    Box(w: "44px", h: "4px", rounded: Radius.Pill, bg: Colors.Muted, overflow: Overflow.Hidden, decorative: true) {
+      Box(h: "100%", w: percent + "%", rounded: Radius.Pill, bg: full ? Colors.Warning : Colors.Primary, transition: Motion.Slow) { }
+    }
+  }
+}

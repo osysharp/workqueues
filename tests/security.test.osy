@@ -17,13 +17,13 @@ void restricted_queue_items_are_invisible_and_uncounted_for_agents_outside_it() 
   runas (Ines) {
     Assert.False(Request.Any(x => x.Id == id));                       // not in a read, though the app grants all
     Assert.False(WorkItem.Any(x => x.Id == id));                      // nor through the base
-    Assert.DoesNotContain("Phishing report", Titles(Rows(BuiltInView.Open)));
-    Assert.Equal(0, Counts().Queues.Single(q => q.Name == "Security").Open);
-    Assert.Equal(Rows(BuiltInView.Open).Count, Counts().Open);
+    Assert.DoesNotContain("Phishing report", Titles(WorkDesk.ViewRows(BuiltInView.Open)));
+    Assert.Equal(0, WorkDesk.Counts().Queues.Single(q => q.Name == "Security").Open);
+    Assert.Equal(WorkDesk.ViewRows(BuiltInView.Open).Count, WorkDesk.Counts().Open);
   }
   runas (Lena) {
     Assert.True(Request.Any(x => x.Id == id));
-    Assert.Equal(1, Counts().Queues.Single(q => q.Name == "Security").Open);
+    Assert.Equal(1, WorkDesk.Counts().Queues.Single(q => q.Name == "Security").Open);
   }
   runas (Ada) { Assert.True(Request.Any(x => x.Id == id)); }          // an inbox admin sees every queue
   runas (Olivia) { Assert.True(Request.Any(x => x.Id == id)); }       // the requester's own read is the app's
@@ -38,11 +38,11 @@ void an_item_is_never_assigned_offered_or_covered_to_someone_who_may_not_hold_it
     billing = Ask("Chargeback", queue: "Billing").Id;
     secure = Ask("Leaked key", queue: "Security").Id;
     // A lead may hand on anything — but never to somebody who may not hold it; least of all a restricted item.
-    Assert.Throws<ValidationException>(() => HandWorkTo(Request.Single(x => x.Id == secure), PersonNamed("Ines")));
-    Assert.Throws<ValidationException>(() => HandWorkTo(Request.Single(x => x.Id == billing), PersonNamed("Ines")));
+    Assert.Throws<ValidationException>(() => WorkHolding.HandWorkTo(Request.Single(x => x.Id == secure), PersonNamed("Ines")));
+    Assert.Throws<ValidationException>(() => WorkHolding.HandWorkTo(Request.Single(x => x.Id == billing), PersonNamed("Ines")));
   }
-  runas (Ines) { Assert.Throws<ValidationException>(() => TakeWork(Request.Single(x => x.Id == billing))); }
-  runas (Ada) { Assert.Throws<ValidationException>(() => TakeWork(Request.Single(x => x.Id == secure))); }   // admin, not a member
+  runas (Ines) { Assert.Throws<ValidationException>(() => WorkHolding.TakeWork(Request.Single(x => x.Id == billing))); }
+  runas (Ada) { Assert.Throws<ValidationException>(() => WorkHolding.TakeWork(Request.Single(x => x.Id == secure))); }   // admin, not a member
   runas (Lena) {
     Assert.Null(Request.Single(x => x.Id == billing).Assignee);
     Assert.Null(Request.Single(x => x.Id == secure).Assignee);
@@ -68,7 +68,7 @@ void an_item_is_never_assigned_offered_or_covered_to_someone_who_may_not_hold_it
   runas (Lena) {
     var r = Ask("Acme replica lag", org: "Acme", kind: "db");
     Assert.Equal("Rahul", OfferedOf(r));
-    Assert.Equal("Mateo may not hold it — skipped.", Said(TrailOf(r)[1]));
+    Assert.Equal("Mateo may not hold it — skipped.", Said(WorkHolding.HandoverTrail(r)[1]));
   }
 }
 
@@ -95,9 +95,9 @@ void the_assignee_queue_and_priority_cannot_be_written_except_through_the_kit() 
   Assert.Equal("Support", after.Queue!.Name);
   Assert.Equal(WorkPriority.Normal, after.Priority);
   // The kit's verbs are the door.
-  TakeWork(after);
-  MoveWork(after, QueueOf("Billing"));
-  Prioritise(after, WorkPriority.High);
+  WorkHolding.TakeWork(after);
+  WorkHolding.MoveWork(after, QueueOf("Billing"));
+  WorkHolding.Prioritise(after, WorkPriority.High);
   Workflow.Settle(after);
   Assert.Equal("Lena", after.Assignee!.DisplayName);
   Assert.Equal("Billing", after.Queue!.Name);
@@ -108,13 +108,13 @@ void the_assignee_queue_and_priority_cannot_be_written_except_through_the_kit() 
 [runas(Lena)]
 void every_change_of_holder_is_recorded_with_its_reason() {
   var r = Ask("Keyboard broken");
-  TakeWork(r);
-  HandWorkTo(r, PersonNamed("Rahul"), PersonNamed("Lena").Id);     // the page shows Lena holding it
-  ReleaseWork(r);
-  MoveWork(r, QueueOf("Billing"));
+  WorkHolding.TakeWork(r);
+  WorkHolding.HandWorkTo(r, PersonNamed("Rahul"), PersonNamed("Lena").Id);     // the page shows Lena holding it
+  WorkHolding.ReleaseWork(r);
+  WorkHolding.MoveWork(r, QueueOf("Billing"));
   Workflow.Settle(r);
   Assert.Equal("Arrived → Claimed → HandedOn → Released → Moved", Trail(r));
-  var trail = TrailOf(r);
+  var trail = WorkHolding.HandoverTrail(r);
   Assert.Equal("Lena", trail[1].To!.DisplayName);
   Assert.Equal("Lena", trail[2].From!.DisplayName);
   Assert.Equal("Rahul", trail[2].To!.DisplayName);
@@ -129,19 +129,19 @@ void an_agent_cannot_take_or_hand_on_work_a_colleague_holds() {
   var id = Guid.Empty;
   var rahul = Guid.Empty;
   runas (Ines) { id = Ask("Laptop won't boot").Id; }
-  runas (Rahul) { TakeWork(Request.Single(x => x.Id == id)); rahul = PersonNamed("Rahul").Id; }
+  runas (Rahul) { WorkHolding.TakeWork(Request.Single(x => x.Id == id)); rahul = PersonNamed("Rahul").Id; }
   runas (Ines) {
     var r = Request.Single(x => x.Id == id);
     // She knows Rahul holds it — and still may not take it from him, hand it on, or release it for him.
-    Assert.Throws<ValidationException>(() => TakeWork(r, rahul));
-    Assert.Throws<ValidationException>(() => HandWorkTo(r, PersonNamed("Ines"), rahul));
-    Assert.Denied(() => ReleaseWork(r));
+    Assert.Throws<ValidationException>(() => WorkHolding.TakeWork(r, rahul));
+    Assert.Throws<ValidationException>(() => WorkHolding.HandWorkTo(r, PersonNamed("Ines"), rahul));
+    Assert.Denied(() => WorkHolding.ReleaseWork(r));
     // …nor by raising the lead's own event herself.
     Assert.Denied(() => WorkHandling.RaiseTakeOver(r, rahul));
     Assert.Equal("Rahul", Request.Single(x => x.Id == id).Assignee!.DisplayName);
   }
   runas (Lena) {
-    TakeWork(Request.Single(x => x.Id == id), rahul);                 // a lead may
+    WorkHolding.TakeWork(Request.Single(x => x.Id == id), rahul);                 // a lead may
     Assert.Equal("Lena", Request.Single(x => x.Id == id).Assignee!.DisplayName);
   }
 }
@@ -153,7 +153,7 @@ void a_requester_reads_none_of_the_service_internals() {
   runas (Ines) {
     var r = Ask("Where is my refund?", priority: WorkPriority.Urgent);
     id = r.Id;
-    TakeWork(r);
+    WorkHolding.TakeWork(r);
     Assert.NotNull(Request.Single(x => x.Id == id).Policy);           // staff see the promise
   }
   runas (Olivia) {
@@ -180,14 +180,14 @@ void a_queue_count_never_includes_items_the_viewer_cannot_read() {
     Ask("Open in Support");
   }
   runas (Ines) {
-    var counts = Counts();
+    var counts = WorkDesk.Counts();
     Assert.Equal(1, counts.Open);
     Assert.Equal(1, counts.Unassigned);
     Assert.Equal(0, counts.Queues.Single(q => q.Name == "Security").Open);
   }
-  runas (Lena) { Assert.Equal(3, Counts().Open); }
-  runas (Olivia) { Assert.Equal(3, Counts().Open); }                  // all three are hers — her own reads
-  runas (Dev) { Assert.Equal(0, Counts().Open); }                     // none are his
+  runas (Lena) { Assert.Equal(3, WorkDesk.Counts().Open); }
+  runas (Olivia) { Assert.Equal(3, WorkDesk.Counts().Open); }                  // all three are hers — her own reads
+  runas (Dev) { Assert.Equal(0, WorkDesk.Counts().Open); }                     // none are his
 }
 
 // ── 7 · inbox-a-view-grants-nothing ──────────────────────────────────────────────────────────────────────────────────
@@ -210,10 +210,10 @@ void a_personal_view_is_its_owners_and_a_shared_view_shows_each_reader_only_thei
   }
   runas (Ines) {
     var view = InboxView.Single(v => v.Id == shared);                 // she sees the shared view…
-    Assert.Equal(0, RowsOf(view).Count);                              // …and none of what she may not read through it
+    Assert.Equal(0, view.RowsOf().Count);                              // …and none of what she may not read through it
     Assert.Denied(() => { var v = InboxView.Single(x => x.Id == shared); v.Name = "Mine now"; UnitOfWork.Commit(); });
   }
-  runas (Lena) { Assert.Equal(1, RowsOf(InboxView.Single(v => v.Id == shared)).Count); }
+  runas (Lena) { Assert.Equal(1, InboxView.Single(v => v.Id == shared).RowsOf().Count); }
 }
 
 // ── 8 · inbox-only-you-or-a-lead-set-your-availability ───────────────────────────────────────────────────────────────
@@ -248,18 +248,18 @@ void cover_hands_work_only_to_someone_who_may_hold_it() {
   var db = Guid.Empty;
   runas (Lena) {
     var s = Ask("Leaked key", queue: "Security");                    // restricted: Lena's alone
-    TakeWork(s);
+    WorkHolding.TakeWork(s);
     secure = s.Id;
     var p = Ask("Monitor dead");
-    TakeWork(p);
+    WorkHolding.TakeWork(p);
     plain = p.Id;
-    GoAway(cover: PersonNamed("Ines"));
+    TeamPresence.GoAway(cover: PersonNamed("Ines"));
   }
   runas (Rahul) {
     var d = Ask("Replica lag", kind: "db");                          // needs Databases, which Ines does not hold
-    TakeWork(d);
+    WorkHolding.TakeWork(d);
     db = d.Id;
-    GoAway(cover: PersonNamed("Ines"));
+    TeamPresence.GoAway(cover: PersonNamed("Ines"));
   }
   runas (Ines) {
     Assert.False(Request.Any(x => x.Id == secure));                  // the restricted item did not come to her — nor into her reads
@@ -280,18 +280,18 @@ void a_delegate_never_acts_on_their_own_request() {
                      Approver = PersonNamed("Ines") }.Id;
     UnitOfWork.Commit();
   }
-  runas (Ines) { GoAway(cover: PersonNamed("Rahul")); }               // Rahul covers for Ines…
+  runas (Ines) { TeamPresence.GoAway(cover: PersonNamed("Rahul")); }               // Rahul covers for Ines…
   runas (Rahul) {
     var s = Spend.Single(x => x.Id == id);
-    Assert.True(ActsFor(PersonNamed("Rahul"), PersonNamed("Ines")));
+    Assert.True(Absence.ActsFor(PersonNamed("Rahul"), PersonNamed("Ines")));
     Assert.Denied(() => SpendApproval.RaiseApprove(s));              // …but this is his own request
   }
   runas (Mateo) { Assert.Denied(() => SpendApproval.RaiseApprove(Spend.Single(x => x.Id == id))); }   // covers for nobody
   runas (Ines) {
-    ComeBack();
-    GoAway(cover: PersonNamed("Mateo"));
+    TeamPresence.ComeBack();
+    TeamPresence.GoAway(cover: PersonNamed("Mateo"));
   }
-  runas (Rahul) { Assert.False(ActsFor(PersonNamed("Rahul"), PersonNamed("Ines"))); }   // the cover ended with the absence
+  runas (Rahul) { Assert.False(Absence.ActsFor(PersonNamed("Rahul"), PersonNamed("Ines"))); }   // the cover ended with the absence
   runas (Mateo) {
     var s = Spend.Single(x => x.Id == id);
     SpendApproval.RaiseApprove(s);

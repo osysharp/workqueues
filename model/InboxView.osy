@@ -1,0 +1,92 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+using Osysharp.Organizations;
+using Osysharp.Organizations.ServicePlans;
+
+/// A saved view — one person's own, or shared with everybody on the inbox.
+public entity InboxView {
+  [Required("Name the view."), MaxLength(60)] string Name;
+  /// Whose it is; none: shared with everybody on the inbox.
+  Principal? Owner;
+  Queue? Queue;
+  Holder Holder = Holder.Anyone;
+  /// At least this urgent.
+  WorkPriority? AtLeast;
+  /// Items of organisations on this tier.
+  OrganizationTier? Tier;
+  CustomerAccount? Organization;
+  bool AtRiskOnly = false;
+  bool IncludeWaiting = false;
+  bool IncludeDone = false;
+  [MaxLength(20)] string Language = "";
+  [MaxLength(60)] string Segment = "";
+  [MaxLength(60)] string Kind = "";
+  /// The app's own filter, by key ("tag:refund") — `InboxSetup.Views.Narrow` says which items it keeps.
+  [MaxLength(80)] string AppFilter = "";
+  int Position = 0;
+  bool Active = true;
+  security {
+    // SECURITY-INVARIANT(inbox-a-view-grants-nothing): a view is a filter over what its reader may already read; a
+    // personal view is its owner's alone, and only an inbox admin keeps the shared ones. Guarded by
+    // tests/security.test.osy `a_personal_view_is_its_owners_and_a_shared_view_shows_each_reader_only_their_own_reads`.
+    allow read when WorksInbox where Owner == null || Owner == user;
+    // …and keeps the shared ones only when an inbox admin (SECURITY-INVARIANT inbox-service-levels-are-the-admins).
+    // One rule per kind of caller (`when` is who, `where` is which rows) — the floor an app may only tighten is derived
+    // per kind of caller, exactly.
+    allow create, update, delete when WorksInbox || AdministersInbox where Owner == user;
+    allow create, update, delete when AdministersInbox;
+  }
+
+  /// The items a saved view's app filter keeps — the app's own `InboxViews.Narrow`, asked on the server.
+  internal List<Guid> AppFiltered() {
+    if (this.AppFilter == "") { return new List<Guid>(); }
+    return App.Setting<InboxSetup>().Views.Narrow(this.AppFilter);
+  }
+
+  /// Does a saved view hold this row? Its own filters, over what the viewer may read; the app's own filter (`kept`) is
+  /// asked on the server once when the view opens.
+  internal bool InSaved(WorkRow r, Guid me, List<Guid> kept) {
+    var phase = WorkDesk.Working(r.Handling) || (this.IncludeWaiting && WorkDesk.Waiting(r.Handling)) || (this.IncludeDone && r.Handling == Handling.Done);
+    return phase
+      && (this.Queue == null || r.QueueId == this.Queue.Id)
+      && (this.Holder != Osysharp.WorkQueues.Holder.Me || r.HolderId == me)
+      && (this.Holder != Osysharp.WorkQueues.Holder.Nobody || r.HolderId == null)
+      && (this.Organization == null || r.OrganizationId == this.Organization.Id)
+      && (this.Tier == null || r.Tier == this.Tier.Name)
+      && (!this.AtRiskOnly || r.Sla != SlaState.OnTrack)
+      && (this.AtLeast == null || (int)r.Priority >= (int)this.AtLeast.Value)
+      && (this.Language == "" || r.Language == this.Language)
+      && (this.Segment == "" || r.Segment == this.Segment)
+      && (this.Kind == "" || r.Kind == this.Kind)
+      && (this.AppFilter == "" || kept.Contains(r.Id));
+  }
+
+  /// The items of a saved view, as the viewer may read them — one read, then the app's own filter.
+  public List<WorkRow> RowsOf() {
+    var me = Session.CurrentUser;
+    var rows = Workflow.WorkByItem<WorkItem>().Include(r => r.Item).Where(r =>
+        (r.Item.Handling == Handling.New || r.Item.Handling == Handling.Owed || r.Item.Handling == Handling.Answered
+         || (this.IncludeWaiting && (r.Item.Handling == Handling.WaitingOnRequester
+             || r.Item.Handling == Handling.WaitingOnOthers || r.Item.Handling == Handling.Paused))
+         || (this.IncludeDone && r.Item.Handling == Handling.Done))
+        && (this.Queue == null || r.Item.Queue == this.Queue)
+        && (this.Holder != Osysharp.WorkQueues.Holder.Me || r.Item.Assignee == me)
+        && (this.Holder != Osysharp.WorkQueues.Holder.Nobody || r.Item.Assignee == null)
+        && (this.Organization == null || r.Item.Organization == this.Organization)
+        && (this.Tier == null || r.Item.Organization.Tier == this.Tier)
+        && (!this.AtRiskOnly || r.Item.Sla != SlaState.OnTrack)
+        && (this.Language == "" || r.Item.Language == this.Language)
+        && (this.Segment == "" || r.Item.Segment == this.Segment)
+        && (this.Kind == "" || r.Item.Kind == this.Kind)).ToList();
+    if (this.AtLeast != null) {
+      var floor = this.AtLeast.Value;
+      rows = rows.Where(r => (int)r.Item.Priority >= (int)floor).ToList();
+    }
+    if (this.AppFilter != "") {
+      var keep = App.Setting<InboxSetup>().Views.Narrow(this.AppFilter);
+      rows = rows.Where(r => keep.Contains(r.Item.Id)).ToList();
+    }
+    return WorkDesk.ProjectRows(rows);
+  }
+}

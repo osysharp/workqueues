@@ -1,0 +1,16 @@
+namespace Osysharp.WorkQueues;
+
+/// Where an item goes and what it needs, said in the app's own terms. Asked when an item ARRIVES, after the app's own
+/// choice of queue and the inbox's routing rules — so admins' rules (data) win over code, and code over the default.
+public class InboxRouting {
+  /// The queue `item` waits in when neither the app nor a rule named one. Null: no opinion — the default queue.
+  public virtual Queue? QueueFor(WorkItem item) { return null; }
+  /// Skills `item` needs, beyond what the rules say: required ones limit who may hold it, preferred ones rank.
+  public virtual List<SkillNeed> SkillsFor(WorkItem item) { return new List<SkillNeed>(); }
+  /// A matching routing rule's own app action, by key ("tag:refund"), with the rule's name — the app does what the
+  /// key says (tag it, set a field of its own). Asked for each matching rule that has one, in order, as the item
+  /// arrives. Default: nothing — a key the app does not understand does nothing. The run's write.
+  public virtual void Act(WorkItem item, string appAction, string rule) { }
+  /// `item` has arrived and been routed — the app's own follow-ups, whatever matched. The run's write.
+  public virtual void Routed(WorkItem item) { }
+}

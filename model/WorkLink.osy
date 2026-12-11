@@ -1,0 +1,41 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+
+/// One link between two items, of a kind the app declares. Made and removed by the kit's verbs (`WorkLinking.LinkItems`, `WorkLinking.UnlinkWork`), which
+/// check it and tell both items' history; never changed.
+[Unique(From, To, Kind, "These two are already linked that way.")]
+public entity WorkLink {
+  /// The item that says it — the duplicate, the incident, the one caused.
+  [Required] WorkItem From;
+  /// The item it names — the original, the problem, the cause.
+  [Required] WorkItem To;
+  /// The kind's `Key`.
+  [Required, MaxLength(60)] string Kind;
+  [Required] DateTime At;
+  /// Who linked them. None: the app's own code did, from a run (a split).
+  Principal? By;
+
+  security {
+    // SECURITY-INVARIANT(inbox-links-are-staffs): a link is the team's view of the work — which reports are one fault,
+    // which request repeats which — and the requester's side never reads it, nor makes or removes one, whatever the app
+    // grants on its own item kind. Guarded by tests/links.test.osy `a_requester_reads_no_link_and_makes_none`.
+    allow read, create, delete when WorksInbox;
+    deny read when !WorksInbox;
+    deny create when !WorksInbox;
+    deny delete when !WorksInbox;
+    // A link is signed by whoever made it, and is a fact once made: removed, never re-pointed.
+    deny create where By != null && By != user;
+    deny update;
+  }
+
+  /// Remove a link — both items' history says so. Does not commit.
+  internal void Unlink() {
+    var from = this.From;
+    var to = this.To;
+    var key = this.Kind;
+    this.Delete();
+    Raise(new ItemUnlinked { Item = from, Link = key, Other = WorkLinking.NameOfItem(to), OtherItem = to });
+    Raise(new ItemUnlinked { Item = to, Link = key, Other = WorkLinking.NameOfItem(from), OtherItem = from, Back = true });
+  }
+}

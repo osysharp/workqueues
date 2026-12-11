@@ -1,0 +1,30 @@
+namespace Osysharp.WorkQueues;
+
+/// AN ITEM'S HEAD — its reference and title, who else is on it, who has it (and handing it on), where it waits, how
+/// urgent it is, and its promises. The app draws what the item IS below it; this is what the inbox knows about it.
+/// It asks the server once for what its parts need (`WorkHolding.OpenItem`) — or takes `opened`, when the page asked already.
+[Composable]
+public component WorkItemHead(WorkItem item, ItemOpening? opened = null) {
+  ItemOpening own = new ItemOpening();
+  on mount { if (opened == null) { own = WorkHolding.OpenItem(item); } }
+  live var o = opened ?? own;
+  render {
+    Stack(gap: 3, px: 5, pt: 4, pb: 3, bg: Colors.Surface, borderBW: 1, border: Colors.Border, label: "Item") {
+      Row(gap: 3, align: Align.Center, wrap: Wrapping.Wrap) {
+        WorkLamp(item.Handling, item.Sla);
+        if (item.Reference != "") {
+          Text(item.Reference, fontFamily: Font.Mono, fontSize: FontSize.Label, color: Colors.TextMuted);
+        }
+        Text(item.Title, fontSize: FontSize.Heading, fontWeight: FontWeight.Semibold, letterSpacing: "-0.015em", grow: 1, minW: "0");
+        ItemSeats(item);
+      }
+      Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap) {
+        AssignControl(item, opened: o);
+        HeadFact("Queue", item.Queue == null ? "None" : item.Queue.Name + (item.EscalationLevel > 1 ? " · L" + item.EscalationLevel : ""));
+        HeadFact("Priority", item.Priority.Label, DeskWording.PriorityTone(item.Priority));
+        HeadFact("State", item.Handling.Label);
+      }
+      ItemClocks(item, opened: o);
+    }
+  }
+}

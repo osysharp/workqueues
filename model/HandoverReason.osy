@@ -1,0 +1,36 @@
+namespace Osysharp.WorkQueues;
+
+//
+// Each verb is a kit function that raises an event on the item's `WorkHandling` run; the event's `[Authorize]` decides
+// who may raise it, and the run's body does the write as the system — so the holder, the queue and the priority are
+// written ONLY there (SECURITY-INVARIANT inbox-assignment-only-through-the-run), and every change is a `Handover`.
+//
+// ⚑ THE PAGE SAYS WHO IT SAW HOLDING THE ITEM (`expected`). If somebody else holds it now, the take is refused with
+//   the sentence that names them — "Rahul took this 2 minutes ago" — instead of quietly taking it from them.
+
+/// Why an item moved — one per `Handover`.
+public enum HandoverReason {
+  [Label("Arrived")] Arrived,
+  [Label("Claimed")] Claimed,
+  [Label("Released")] Released,
+  [Label("Handed on")] HandedOn,
+  [Label("Moved")] Moved,
+  [Label("Round robin")] RoundRobin,
+  [Label("Least loaded")] LeastLoaded,
+  [Label("Account owner")] AccountOwner,
+  [Label("Account backup")] AccountBackup,
+  [Label("Account pod")] AccountPod,
+  [Label("Fell through")] FellThrough,
+  [Label("Owner away")] OwnerAway,
+  [Label("Cover")] Cover,
+  [Label("Off-hours cover")] OffHoursCover,
+  [Label("Escalated")] Escalated,
+  [Label("Refill")] Refill,
+  [Label("Rule")] Rule,
+  [Label("Imported")] Imported,
+  /// Somebody on the account team after its owner could not take it just then (`Because`), so the next was asked.
+  [Label("Skipped")] Skipped,
+  /// The item was made for one named person (`WorkItem.Addressee`) — a question put to them, an approval that is
+  /// theirs — and was given to them as it arrived, or handed on to another by the kit that made it (`WorkHolding.AddressWork`).
+  [Label("Addressed")] Addressed,
+}

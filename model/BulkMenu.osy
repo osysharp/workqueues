@@ -1,0 +1,8 @@
+namespace Osysharp.WorkQueues;
+
+/// An app's own change to many items at once, beside the kit's — a helpdesk's "Status": the button's word, and the
+/// choices its menu offers. What choosing one does is the list's `onMore`.
+public class BulkMenu {
+  public string Label = "";
+  public List<BulkChoice> Choices = new List<BulkChoice>();
+}

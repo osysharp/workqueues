@@ -1,0 +1,30 @@
+namespace Osysharp.WorkQueues;
+
+//
+// ⚑ THE INBOX TELLS WHAT HAPPENED AS EVENTS. Each `[Event]` below is about the item (its first member) and is raised
+//   where it happens — so Automations offers it as a trigger, Webhooks as a subscription and Activity as a timeline line,
+//   and an app hears whichever it cares about with an `[On]` function. Nobody registers anything:
+//       [On] void TellTheLeads(PickupOverdue e) { … }
+//   An event nothing hears costs nothing: it is gone at the raise.
+//
+// ⚑ FACTS, NEVER A SENTENCE. A step of an item's trail is a `Handover` row of facts — who had it, who has
+//   it, which queue, why, until when — and an event carries the same facts (`InboxStep`), with people as they were NAMED
+//   at the time ("" for nobody — never a word for nobody, which would be English). `e.Sentence()` says them on the
+//   server, in the language of whoever is reading: a desk in Arabic reads "why is this here" in Arabic, one in Swedish
+//   in Swedish, from the same events. `DeskWording.InboxNotice(e)` says the ones that name a person TO that person.
+//
+// ⚑ WHO IS TOLD. Four events name who should know: `ItemOffered.To`, `HolderChanged.Told` (work handed to a cover),
+//   `PromiseToldToHolder.Holder`, and — for the leads, whom only the app knows — `PickupOverdue` and
+//   `PromiseToldToLeads`. `Osysharp.WorkQueues.Notifications` tells the named ones in their bell.
+
+/// Why somebody could not take an item just then. ⚠ Appended, never inserted: an enum is stored by position.
+public enum Unavailability {
+  [Label("May not hold it")] MayNotHold,
+  [Label("Away")] Away,
+  [Label("Busy")] Busy,
+  [Label("Offline")] Offline,
+  [Label("Off shift")] OffShift,
+  [Label("At capacity")] AtCapacity,
+  [Label("Declined")] Declined,
+  [Label("Did not take it in time")] DidNotTake,
+}

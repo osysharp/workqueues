@@ -1,0 +1,7 @@
+namespace Osysharp.WorkQueues;
+
+/// A skill an item needs: required (only holders of it may hold the item) or preferred (they rank first).
+public class SkillNeed {
+  public RoutingSkill Skill;
+  public bool Required = true;
+}

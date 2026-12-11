@@ -1,0 +1,14 @@
+namespace Osysharp.WorkQueues;
+
+/// A kind of link from one side, as a person reads and picks it: "Duplicate of" (this item links) or "Duplicated by"
+/// (the other one does). `Repeats`: the back side of a mutual kind, which reads as its front and is not a second choice.
+/// `Offered`: people choose it (a link only the app's code makes is shown, never chosen or removed).
+public class LinkChoice {
+  public string Key = "";
+  public bool Reversed;
+  public string Words = "";
+  public bool Offered;
+  public bool Repeats;
+  /// The kind's step, from the side that says it — empty from the other side, and for a kind with none.
+  public string Act = "";
+}

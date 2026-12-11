@@ -1,0 +1,16 @@
+namespace Osysharp.WorkQueues;
+
+/// One promise on an item, as a header chip reads it.
+public class ItemClock {
+  public SlaMetric Metric;
+  /// The app's word for it ("first response", "feedback due").
+  public string Word = "";
+  public ClockOutcome Outcome;
+  /// Counting now (false: paused, or ended).
+  public bool Running;
+  public bool AtRisk;
+  public bool Breached;
+  public TimeSpan Target;
+  /// Business time used so far.
+  public TimeSpan Used;
+}

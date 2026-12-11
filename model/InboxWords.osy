@@ -1,0 +1,10 @@
+namespace Osysharp.WorkQueues;
+
+/// The app's words for the three promises — "feedback due", "decide by", "acknowledge".
+public class InboxWords {
+  public virtual string Metric(SlaMetric metric) {
+    if (metric == SlaMetric.FirstResponse) { return "first response"; }
+    if (metric == SlaMetric.NextResponse) { return "next response"; }
+    return "resolution";
+  }
+}

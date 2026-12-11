@@ -1,0 +1,38 @@
+namespace Osysharp.WorkQueues;
+
+/// One person in the hand-to menu: who, their languages, whether they are on, and a meter of their load against what
+/// the inbox gives them — amber at capacity. A row for somebody who already holds it (or whom this caller may not hand
+/// it to) is shown and cannot be pressed.
+[Composable]
+internal component CandidateRow(Candidate c, Action onPick, bool disabled = false) {
+  live var pct = c.Capacity <= 0 ? 100 : Math.Min(100, c.Load * 100 / c.Capacity);
+  variants {
+    base { Display = Display.Flex; W = "100%"; MinW = "260px"; Px = 3; Py = 2; Rounded = Radius.Md; Transition = Motion.Fast;
+           Color = Colors.OnSurface; Hover { Bg = Colors.Muted; }
+           Focus { Bg = Colors.Muted; OutlineW = 0; } }
+  }
+  render {
+    Pressable(onClick: onPick, label: c.Name + (c.IsMe ? " (you)" : ""), role: UiRole.MenuItem, disabled: disabled, w: "100%") {
+      Row(gap: 3, align: Align.Center, w: "100%", opacity: disabled ? "0.55" : "1") {
+        Avatar(DeskWording.InitialsOf(c.Name), size: Size.Sm);
+        Stack(gap: "2px", grow: 1, minW: "0") {
+          Row(gap: 2, align: Align.Center, minW: "0") {
+            Text(c.Name + (c.IsMe ? " (you)" : ""), fontSize: FontSize.Label, fontWeight: FontWeight.Medium,
+                 whiteSpace: WhiteSpace.Nowrap, overflow: Overflow.Hidden, textOverflow: TextOverflow.Ellipsis, minW: "0");
+            if (c.Holds) { Icon(Icons.Check, size: 12, color: Colors.Primary); }
+            if (c.Languages != "") {
+              Text(c.Languages, fontFamily: Font.Mono, fontSize: FontSize.Caption, color: Colors.TextMuted, whiteSpace: WhiteSpace.Nowrap);
+            }
+          }
+          Text(DeskWording.StandingWords(c), fontSize: FontSize.Caption, color: c.Away ? Colors.Waiting : Colors.TextMuted,
+               whiteSpace: WhiteSpace.Nowrap);
+        }
+        Stack(gap: "3px", align: Align.End, shrink: 0) {
+          Text(c.Load + "/" + c.Capacity, fontFamily: Font.Mono, fontSize: FontSize.Caption, fontVariant: FontVariant.TabularNums,
+               color: c.Load >= c.Capacity ? Colors.Warning : Colors.TextMuted, label: c.Load + " of " + c.Capacity + " in hand");
+          LoadMeter(pct, c.Load >= c.Capacity);
+        }
+      }
+    }
+  }
+}

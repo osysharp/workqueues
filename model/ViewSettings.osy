@@ -1,0 +1,4 @@
+namespace Osysharp.WorkQueues;
+
+[Route("/settings/views")] [Layout(SettingsFrame)] [Authorize(WorksInbox)] [Render(CSR)] [Title("Shared views")]
+public component ViewSettings() { render { SharedViewSettings(); } }

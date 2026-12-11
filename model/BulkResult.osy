@@ -1,0 +1,7 @@
+namespace Osysharp.WorkQueues;
+
+/// What a bulk verb did: how many it moved, and for each one it did not, why.
+public class BulkResult {
+  public int Moved = 0;
+  public List<string> NotMoved = new List<string>();
+}

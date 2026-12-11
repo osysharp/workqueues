@@ -1,4 +1,133 @@
 # Osysharp.WorkQueues — changes
 
+## 2.0.0
+- Grouped into classes (`osy restructure`). Calls move:
+  - `AcceptOffer(…)` → `WorkRouting.AcceptOffer(…)`
+  - `AddressWork(…)` → `WorkHolding.AddressWork(…)`
+  - `Ago(…)` → `DeskWording.Ago(…)`
+  - `AllLinkWords()` → `WorkLinking.AllLinkWords()`
+  - `AppFilteredBy(…)` → `WorkDesk.AppFilteredBy(…)`
+  - `Arrive(…)` → `WorkRouting.Arrive(…)`
+  - `Back(…)` → `TeamPresence.Back(…)`
+  - `BuiltInNamed(…)` → `WorkDesk.BuiltInNamed(…)`
+  - `CancelWork(item, …)` → `item.CancelWork(…)`
+  - `Choose(…)` → `WorkRouting.Choose(…)`
+  - `Clocks(…)` → `ServiceLevels.Clocks(…)`
+  - `CloseWork(item, …)` → `item.CloseWork(…)`
+  - `ComeBack()` → `TeamPresence.ComeBack()`
+  - `ConditionsOf(p)` → `p.ConditionsOf()`
+  - `Countdown(…)` → `ServiceLevels.Countdown(…)`
+  - `Counts()` → `WorkDesk.Counts()`
+  - `DeclineOffer(…)` → `WorkRouting.DeclineOffer(…)`
+  - `DueTone(…)` → `DeskWording.DueTone(…)`
+  - `Eligible(…)` → `WorkHolding.Eligible(…)`
+  - `EscalateAll(…)` → `WorkHolding.EscalateAll(…)`
+  - `EscalateWork(…)` → `ServiceLevels.EscalateWork(…)`
+  - `FindWork(…)` → `WorkLinking.FindWork(…)`
+  - `FirstName(…)` → `DeskWording.FirstName(…)`
+  - `ForgetWorkItem(…)` → `WorkDesk.ForgetWorkItem(…)`
+  - `Give(…)` → `TeamPresence.Give(…)`
+  - `GoAway(…)` → `TeamPresence.GoAway(…)`
+  - `HandAllTo(…)` → `WorkHolding.HandAllTo(…)`
+  - `HandToCover(…)` → `TeamPresence.HandToCover(…)`
+  - `HandWorkTo(…)` → `WorkHolding.HandWorkTo(…)`
+  - `HandoverTrail(…)` → `WorkHolding.HandoverTrail(…)`
+  - `HasPromise(…)` → `ServiceLevels.HasPromise(…)`
+  - `HoursOf(…)` → `DeskWording.HoursOf(…)`
+  - `IdAfter(…)` → `WorkDesk.IdAfter(…)`
+  - `InboxLeads(…)` → `WorkDesk.InboxLeads(…)`
+  - `InboxNav(…)` → `DeskWording.InboxNav(…)`
+  - `InboxNotice(…)` → `DeskWording.InboxNotice(…)`
+  - `InboxStepWords(…)` → `DeskWording.InboxStepWords(…)`
+  - `InboxTime(…)` → `ServiceLevels.InboxTime(…)`
+  - `InitialsOf(…)` → `DeskWording.InitialsOf(…)`
+  - `IsInboxEvent(…)` → `ItemArrived.IsInboxEvent(…)`
+  - `IsWaiting(…)` → `WorkHolding.IsWaiting(…)`
+  - `ItemLinksOf(…)` → `WorkLinking.ItemLinksOf(…)`
+  - `LampFor(…)` → `DeskWording.LampFor(…)`
+  - `Left(…)` → `ServiceLevels.Left(…)`
+  - `LeftOf(c, …)` → `c.LeftOf(…)`
+  - `LetGo(…)` → `WorkHolding.LetGo(…)`
+  - `LinkItems(…)` → `WorkLinking.LinkItems(…)`
+  - `LinkWork(…)` → `WorkLinking.LinkWork(…)`
+  - `LinkedFrom(…)` → `WorkLinking.LinkedFrom(…)`
+  - `LinkedTo(…)` → `WorkLinking.LinkedTo(…)`
+  - `LoadOf(…)` → `WorkRouting.Load(…)`
+  - `Loads(…)` → `WorkRouting.Loads(…)`
+  - `MarkAtRisk(…)` → `ServiceLevels.MarkAtRisk(…)`
+  - `MarkAway(…)` → `TeamPresence.MarkAway(…)`
+  - `MarkBack(…)` → `TeamPresence.MarkBack(…)`
+  - `MarkOf(…)` → `DeskWording.MarkOf(…)`
+  - `MayMoveOthersWork()` → `WorkHolding.MayMoveOthersWork()`
+  - `MetricWords()` → `DeskWording.MetricWords()`
+  - `MinutesOf(…)` → `DeskWording.MinutesOf(…)`
+  - `MoveAll(…)` → `WorkHolding.MoveAll(…)`
+  - `MoveDue(…)` → `WorkHolding.MoveDue(…)`
+  - `MoveMany(…)` → `WorkHolding.MoveMany(…)`
+  - `MoveTo(…)` → `ServiceLevels.MoveTo(…)`
+  - `MoveWork(…)` → `WorkHolding.MoveWork(…)`
+  - `MyAccounts()` → `WorkRouting.MyAccounts()`
+  - `MyPresence()` → `TeamPresence.MyPresence()`
+  - `NameAt(…)` → `WorkHolding.NameAt(…)`
+  - `NameOf(…)` → `WorkHolding.NameOf(…)`
+  - `NeedsOf(…)` → `WorkRouting.NeedsOf(…)`
+  - `NextStep(…)` → `WorkHolding.NextStep(…)`
+  - `OfferOn(…)` → `WorkRouting.OfferOn(…)`
+  - `OfferWork(…)` → `WorkRouting.OfferWork(…)`
+  - `OnDuty(…)` → `TeamPresence.OnDuty(…)`
+  - `OneOf(…)` → `DeskWording.OneOf(…)`
+  - `OpenItem(…)` → `WorkHolding.OpenItem(…)`
+  - `Ordered(…)` → `DeskWording.Ordered(…)`
+  - `Paused(…)` → `DeskWording.Paused(…)`
+  - `PolicyFor(…)` → `ServiceLevels.PolicyFor(…)`
+  - `PolicyMatching(…)` → `ServiceLevels.PolicyMatching(…)`
+  - `Pooled(…)` → `WorkRouting.Pooled(…)`
+  - `Prioritise(…)` → `WorkHolding.Prioritise(…)`
+  - `PrioritiseAll(…)` → `WorkHolding.PrioritiseAll(…)`
+  - `PriorityTone(…)` → `DeskWording.PriorityTone(…)`
+  - `PriorityWord(…)` → `DeskWording.PriorityWord(…)`
+  - `ProjectRows(…)` → `WorkDesk.ProjectRows(…)`
+  - `QueueNamed(…)` → `WorkDesk.QueueNamed(…)`
+  - `Refill(…)` → `WorkRouting.Refill(…)`
+  - `ReleaseWork(…)` → `WorkHolding.ReleaseWork(…)`
+  - `ReopenWork(item, …)` → `item.ReopenWork(…)`
+  - `RequesterWrote(item, …)` → `item.RequesterWrote(…)`
+  - `Responded(item, …)` → `item.Responded(…)`
+  - `ResumeWork(item, …)` → `item.ResumeWork(…)`
+  - `RowOf(…)` → `WorkDesk.RowOf(…)`
+  - `RowsIn(queue)` → `queue.RowsIn()`
+  - `RowsOf(view)` → `view.RowsOf()`
+  - `RuleWhen(r)` → `r.When()`
+  - `Searched(…)` → `DeskWording.Searched(…)`
+  - `SetMyPresence(…)` → `TeamPresence.SetMyPresence(…)`
+  - `SlugOf(…)` → `DeskWording.SlugOf(…)`
+  - `Spoken(…)` → `ServiceLevels.Spoken(…)`
+  - `StandingWords(…)` → `DeskWording.StandingWords(…)`
+  - `StepNumber(…)` → `WorkRouting.StepNumber(…)`
+  - `SummaryOf(…)` → `DeskWording.SummaryOf(…)`
+  - `TakeAll(…)` → `WorkHolding.TakeAll(…)`
+  - `TakeMany(…)` → `WorkHolding.TakeMany(…)`
+  - `TakeWork(…)` → `WorkHolding.TakeWork(…)`
+  - `TargetOf(policy, …)` → `policy.TargetOf(…)`
+  - `TeamRows()` → `TeamPresence.Rows()`
+  - `TierOf(…)` → `ServiceLevels.TierOf(…)`
+  - `TrailLines(…)` → `WorkDesk.Trail(…)`
+  - `TrailWords(…)` → `DeskWording.TrailWords(…)`
+  - `Unavailable(…)` → `DeskWording.Unavailable(…)`
+  - `UnlinkWork(…)` → `WorkLinking.UnlinkWork(…)`
+  - `ViewRows(…)` → `WorkDesk.ViewRows(…)`
+  - `WaitOn(item, …)` → `item.WaitOn(…)`
+  - `Waiting(…)` → `WorkDesk.Waiting(…)`
+  - `When(…)` → `DeskWording.When(…)`
+  - `WhichPolicy(…)` → `ServiceLevels.WhichPolicy(…)`
+  - `Withdraw(…)` → `WorkRouting.Withdraw(…)`
+  - `WordsFor(…)` → `ServiceLevels.WordsFor(…)`
+  - `WordsOf(…)` → `WorkLinking.WordsOf(…)`
+  - `WorkDone(item, …)` → `item.FinishWork(…)`
+- No longer public, so a project cannot call them: `AbsoluteAtRiskIn(…)`, `AbsoluteDueIn(…)`, `AcceptOnResponse(…)`, `ActOf(…)`, `AppFiltered(…)`, `ArriveAt(…)`, `ArrivedWords(…)`, `AtRiskIn(…)`, `Away(…)`, `AwayUntil(…)`, `BackFrom(…)`, `Breached(…)`, `BudgetWords(…)`, `BulkSentence(…)`, `CancelledWords(…)`, `CandidatesAt(…)`, `CapacityIn(…)`, `Capital(…)`, `ChosenByPeople(…)`, `ClockFigure(…)`, `ClockFrom(…)`, `ClockText(…)`, `ClockWords(…)`, `CoverIfOffHours(…)`, `CoverOf(…)`, `CoverOfAvailability(…)`, `Distribute(…)`, `DueOf(…)`, `DueRank(…)`, `DueWords(…)`, `Earlier(…)`, `EmptyLine(…)`, `EndClock(…)`, `EndClockIn(…)`, `EndTheWork(…)`, `Escalations(…)`, `FallToTheQueue(…)`, `FilterOf(…)`, `GivenToAddressee(…)`, `HandOver(…)`, `HandedNotice(…)`, `HoldFor(…)`, `InQueue(…)`, `InSaved(…)`, `InView(…)`, `IsAbsolute(…)`, `IsFinished(…)`, `IsWaitingOrAnswered(…)`, `JustArrived(…)`, `LanguageSkill(…)`, `LanguageWaitIn(…)`, `LapseOffer(…)`, `LatestClock(…)`, `LatestPerMetric(…)`, `LevelUp(…)`, `LinkKindOf(…)`, `LinkWords(…)`, `LinkedWords(…)`, `LoadsOf(…)`, `Met(…)`, `MetIn(…)`, `MetricOf(…)`, `MetricWord(…)`, `MomentWords(…)`, `NameOfItem(…)`, `Need(…)`, `OffHoursCheckIn(…)`, `OfferedNotice(…)`, `OnDutyBy(…)`, `OpenClock(…)`, `OverdueWords(…)`, `Owes(…)`, `OwingPhases()`, `PauseClock(…)`, `PhasesOf(…)`, `PickupDue(…)`, `PickupIn(…)`, `PolicyAt(…)`, `PooledWords(…)`, `PrimaryTag(…)`, `PrioritisedWords(…)`, `PromiseNotice(…)`, `PromiseWords(…)`, `Raised(…)`, `Reassess(…)`, `ReassessOver(…)`, `RefuseIfMovedFirst(…)`, `ReopenClock(…)`, `RetimeAbsolute(…)`, `RouteOn(…)`, `RoutesByAccount(…)`, `RuleMatches(…)`, `RunClock(…)`, `RunClocks(…)`, `RunningClocks(…)`, `SaidSteps(…)`, `SettleOffer(…)`, `SkippedWords(…)`, `StandingLamp(…)`, `StandingWord(…)`, `StepAt(…)`, `StepOf(…)`, `StepWord(…)`, `StopClock(…)`, `StopClockIn(…)`, `SummaryLine(…)`, `Summed(…)`, `TakePolicy(…)`, `TakePolicyAt(…)`, `TargetFor(…)`, `TargetIn(…)`, `TillEnd(…)`, `TillStart(…)`, `ToldHolderWords(…)`, `ToldLeadsWords(…)`, `TrailTextFor(…)`, `Unlink(…)`, `UnlinkedWords(…)`, `ViewsOf()`, `WhenItReached(…)`, `WhoFor(…)`, `WhyNot(…)`, `WhyNotNow(…)`, `WithdrawnWords(…)`, `WordFor(…)`, `WorkWindow()`, `Working(…)`. They are the package's own now.
+- Of the calls that moved above, these are the package's own too, no longer public: `Arrive`, `Back`, `Choose`, `ConditionsOf`, `FirstName`, `Give`, `HandToCover` (was `Hand`), `HoursOf`, `IsWaiting`, `Left`, `LetGo`, `Loads`, `MarkAtRisk` (was `AtRisk`), `MarkOf`, `MinutesOf`, `MoveTo`, `NameAt`, `NextStep`, `OfferWork` (was `Offer`), `OneOf`, `Paused`, `PolicyFor`, `Pooled`, `PriorityWord` (was `Label`), `ProjectRows` (was `Project`), `Refill`, `RowOf`, `Searched`, `Spoken`, `StandingWords`, `StepNumber` (was `IndexOf`), `SummaryOf`, `TargetOf`, `TierOf`, `Unavailable`, `Waiting`, `When`, `Withdraw`, `WordsFor` (was `Words`) and `WordsOf`.
+- Published tools, actions and actors keep their names: what calls them by name is unchanged.
+- A project moves when it bumps the kit: `use Osysharp.WorkQueues@2;`, then the calls above.
+
 ## 1.6.1
 - `ViewsOf()` no longer reads the signed-in user for nothing; the views' own security still decides which ones a reader gets.

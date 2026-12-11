@@ -1,0 +1,11 @@
+namespace Osysharp.WorkQueues;
+
+/// It was cancelled, and why.
+[Event("It is cancelled")]
+public sealed class ItemCancelled {
+  public WorkItem Item;
+  public string Detail = "";
+  public override string Sentence() { return Words(this); }
+
+  internal static string Words(ItemCancelled happened) { return $"Cancelled: {happened.Detail}"; }
+}

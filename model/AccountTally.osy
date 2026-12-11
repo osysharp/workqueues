@@ -1,0 +1,12 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Organizations;
+
+/// One group of the accounts' grouped read.
+public class AccountTally {
+  public Guid? Organization;
+  public Handling Handling;
+  public SlaState Sla;
+  public bool Offered;
+  public int Count;
+}

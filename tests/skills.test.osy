@@ -17,18 +17,18 @@ void a_required_skill_limits_who_may_hold_it() {
   runas (Ines) {
     var r = Ask("Replica lag", kind: "db");
     id = r.Id;
-    Assert.Equal("Databases (required)", NeedsOf(r));
-    var refused = Assert.Throws<ValidationException>(() => TakeWork(r));
+    Assert.Equal("Databases (required)", WorkRouting.NeedsOf(r));
+    var refused = Assert.Throws<ValidationException>(() => WorkHolding.TakeWork(r));
     Assert.Equal("Ines may not hold this — it needs Databases, which they do not hold.", refused.Message);
   }
   runas (Lena) {
     var r = Request.Single(x => x.Id == id);
-    Assert.Throws<ValidationException>(() => HandWorkTo(r, PersonNamed("Ines")));   // a lead cannot hand it to her either
+    Assert.Throws<ValidationException>(() => WorkHolding.HandWorkTo(r, PersonNamed("Ines")));   // a lead cannot hand it to her either
     var rota = Ask("Index bloat", kind: "db", queue: "Rota");        // the rota skips whoever's turn it is, to Rahul
     Assert.Equal("Rahul", HolderOf(rota));
   }
   runas (Rahul) {
-    TakeWork(Request.Single(x => x.Id == id));
+    WorkHolding.TakeWork(Request.Single(x => x.Id == id));
     Assert.Equal("Rahul", HolderOf(Request.Single(x => x.Id == id)));
   }
 }
@@ -37,7 +37,7 @@ void a_required_skill_limits_who_may_hold_it() {
 [runas(Lena)]
 void a_speaker_of_the_items_language_is_preferred() {
   var spanish = Ask("No puedo entrar", queue: "Rota", language: "es-MX");
-  Assert.Equal("Spanish", NeedsOf(spanish));                         // its language: a PREFERRED skill, never a required one
+  Assert.Equal("Spanish", WorkRouting.NeedsOf(spanish));                         // its language: a PREFERRED skill, never a required one
   Assert.Equal("Mateo", HolderOf(spanish));                          // Ines's turn — but Mateo speaks it
   Assert.Equal("Ines", HolderOf(Ask("Cannot log in", queue: "Rota")));
   Assert.Equal("Rahul", HolderOf(Ask("Still cannot", queue: "Rota")));   // the turn carries on from there
@@ -60,6 +60,6 @@ void after_the_language_wait_anyone_may_take_it() {
     TestClock.Advance(TimeSpan.FromMinutes(2));
     Workflow.Settle(r);
     Assert.Equal("Ines", HolderOf(r));                                // then anybody free — dedicated never means stuck
-    Assert.Equal(HandoverReason.RoundRobin, TrailOf(r)[1].Reason);
+    Assert.Equal(HandoverReason.RoundRobin, WorkHolding.HandoverTrail(r)[1].Reason);
   }
 }

@@ -1,0 +1,4 @@
+namespace Osysharp.WorkQueues;
+
+[Route("/settings/skills")] [Layout(SettingsFrame)] [Authorize(WorksInbox)] [Render(CSR)] [Title("Skills")]
+public component SkillsSettings() { render { SkillSettings(); } }

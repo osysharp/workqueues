@@ -1,0 +1,11 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Presence;
+
+/// WHO ELSE IS ON THIS ITEM, and what they are doing — "Rahul — replying" — for the item's header. Having the item open
+/// IS being here (as `activity`, "viewing" by default). Staff only, by the app's `CollaboratesOnRecords`; a seat says who
+/// and what they are doing, never what they wrote.
+[Composable]
+public component ItemSeats(WorkItem item, string activity = "viewing") {
+  render { RecordSeats(item.Id, activity: activity); }
+}

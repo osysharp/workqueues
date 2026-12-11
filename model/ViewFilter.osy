@@ -1,0 +1,26 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Organizations;
+
+/// A view as the database asks it — the same rule as `DeskWording.InView`/`InboxView.InSaved`, in columns, so a view of thousands is
+/// WINDOWED and COUNTED by the database instead of read whole and filtered here.
+public class ViewFilter {
+  /// The phases the view shows — never Closed or Cancelled: a finished item has left the inbox.
+  public List<Handling> Phases = new List<Handling>();
+  public Holder HeldBy = Holder.Anyone;
+  public bool OfferedToMe;
+  public bool AtRiskOnly;
+  public bool MyAccounts;
+  public Guid Queue = Guid.Empty;
+  public Guid Organization = Guid.Empty;
+  public string Tier = "";
+  /// The least priority it shows, as its number; -1: any.
+  public int AtLeast = -1;
+  public string Language = "";
+  public string Segment = "";
+  public string Kind = "";
+  /// Only what the app's own filter of a saved view keeps (`WorkDesk.AppFilteredBy`).
+  public bool AppFilter;
+  /// A saved view that is not (yet) read shows nothing — never everything.
+  public bool Nothing;
+}

@@ -1,0 +1,15 @@
+namespace Osysharp.WorkQueues;
+
+//
+// An item NEEDS skills — set by a routing rule, by the app's `InboxRouting.SkillsFor`, or (its language) by the kit at
+// arrival. A REQUIRED one limits who may hold the item at all (`MayHold`); a PREFERRED one ranks who is given it first.
+// An item's language is always preferred, never required: for the queue's `LanguageWait` only speakers are given it,
+// and after that anybody free may be — dedicated never means stuck.
+
+/// What a routing skill is.
+// ⚠ Appended, never inserted: an enum is stored by position.
+public enum SkillKind {
+  [Label("Skill")] Skill,
+  /// A language a person can work in — its `Code` is BCP-47 ("es", "pt-BR").
+  [Label("Language")] Language,
+}

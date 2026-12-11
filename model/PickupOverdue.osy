@@ -1,0 +1,15 @@
+namespace Osysharp.WorkQueues;
+
+/// Nobody picked it up within its queue's pickup time — the leads should know.
+[Event("Nobody picks it up in time")]
+public sealed class PickupOverdue {
+  public WorkItem Item;
+  public string Queue = "";
+  public int? Minutes;
+  public override string Sentence() { return Words(this); }
+
+  internal static string Words(PickupOverdue happened) {
+    var queue = happened.Queue;
+    return $"Nobody has picked it up in {queue} — it has waited more than {happened.Minutes ?? 0} minutes.";
+  }
+}

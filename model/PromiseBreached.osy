@@ -1,0 +1,10 @@
+namespace Osysharp.WorkQueues;
+
+/// A promise on it was missed — `Metric`'s clock ran out at `At` (an imported item's, at its own minute).
+[Event("A promise is missed")]
+public sealed class PromiseBreached {
+  public WorkItem Item;
+  public SlaMetric Metric;
+  public DateTime At;
+  public override string Sentence() { return ServiceLevels.PromiseWords(Metric, "breached"); }
+}

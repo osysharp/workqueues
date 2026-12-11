@@ -1,0 +1,7 @@
+namespace Osysharp.WorkQueues;
+
+/// One person's load, from the grouped read.
+public class LoadOf {
+  public Guid Person;
+  public int Count;
+}

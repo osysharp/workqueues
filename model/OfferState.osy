@@ -1,0 +1,23 @@
+namespace Osysharp.WorkQueues;
+
+//
+// An item of an organisation with an account team is OFFERED to that team before the queue hands it out:
+//
+//     owner ──▶ backup (or the owner's cover) ──▶ the pod ──▶ the segment queue (ForTier / ForSegment) ──▶ the queue
+//
+// Each offer waits the queue's `OfferFor` IN THE QUEUE'S HOURS, then falls through to the next step. A person who
+// cannot take it NOW — away, off their hours, busy, at capacity, or not allowed to hold it — is skipped at once, and the
+// trail says why: dedicated never means stuck. Taking the item, or responding to it, accepts the offer; the offered
+// person may decline it, which falls through at once. The item's clocks never wait for routing: account routing changes
+// who gets it first, never what was promised.
+
+/// Where an offer stands — `OfferFlow`'s.
+// ⚠ Appended, never inserted: an enum is stored by position.
+public enum OfferState {
+  [Label("Offered")] Offered,
+  [Label("Accepted")] Accepted,
+  /// Its time ran out, or it was declined: the next step was offered.
+  [Label("Fell through")] FellThrough,
+  /// Overtaken — somebody else took the item, or the offered person went away.
+  [Label("Withdrawn")] Withdrawn,
+}

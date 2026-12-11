@@ -1,0 +1,28 @@
+namespace Osysharp.WorkQueues;
+
+/// One step of an item's trail — its sentence for the reader (`WorkDesk.Trail`), or, for a step recorded after the trail
+/// opened, fetched as it appears. `latest`: the step that says where the item is now.
+[Composable]
+internal component TrailStep(Handover step, string sentence = "", bool latest = false, DateTime? now = null) {
+  string fetched = "";
+  on mount {
+    if (sentence == "") {
+      var lines = DeskWording.TrailWords(new List<Guid> { step.Id });
+      if (lines.Count > 0) { fetched = lines[0].Text; }
+    }
+  }
+  live var line = sentence != "" ? sentence : fetched;
+  live var at = now ?? DateTime.UtcNow;
+  render {
+    if (line != "") {
+      Row(gap: 3, align: Align.Start, py: "6px", role: UiRole.ListItem, animation: KitArrive) {
+        Stack(gap: 0, align: Align.Center, pt: "5px", shrink: 0) {
+          Box(w: "7px", h: "7px", rounded: Radius.Circle, decorative: true, bg: latest ? Colors.Primary : Colors.Border) { }
+        }
+        Text(line, fontSize: FontSize.Label, color: latest ? Colors.OnSurface : Colors.TextSecondary, grow: 1, minW: "0");
+        Text(DeskWording.Ago(step.At, at), fontFamily: Font.Mono, fontSize: FontSize.Caption, color: Colors.TextMuted,
+             whiteSpace: WhiteSpace.Nowrap, label: DeskWording.Ago(step.At, at) + " ago");
+      }
+    }
+  }
+}

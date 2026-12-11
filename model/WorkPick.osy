@@ -1,0 +1,9 @@
+namespace Osysharp.WorkQueues;
+
+/// An item a person might mean, as the link picker lists it.
+public class WorkPick {
+  public Guid Item;
+  public string Reference = "";
+  public string Title = "";
+  public Handling Handling;
+}

@@ -1,0 +1,12 @@
+namespace Osysharp.WorkQueues;
+
+/// One group of the grouped read.
+public class Tally {
+  public Guid? Queue;
+  public Handling Handling;
+  public bool Mine;
+  public bool Held;
+  public bool Offered;
+  public SlaState Sla;
+  public int Count;
+}

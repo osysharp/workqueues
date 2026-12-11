@@ -1,0 +1,12 @@
+namespace Osysharp.WorkQueues;
+
+/// How the viewer stands for routing — what "my status" shows.
+public class MyStanding {
+  public Presence Status = Presence.Available;
+  public bool OnHours = true;
+  public bool Away = false;
+  public DateTime? AwayUntil;
+  public string Cover = "";
+  /// Work that needs them now.
+  public int Load = 0;
+}

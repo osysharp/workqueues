@@ -1,0 +1,4 @@
+namespace Osysharp.WorkQueues;
+
+[Route("/settings/queues")] [Layout(SettingsFrame)] [Authorize(WorksInbox)] [Render(CSR)] [Title("Queues")]
+public component QueuesSettings() { render { QueueSettings(); } }

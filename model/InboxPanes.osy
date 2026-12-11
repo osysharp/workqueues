@@ -1,0 +1,44 @@
+namespace Osysharp.WorkQueues;
+
+//
+// ⚑ ONE LAYOUT, EVERY APP. On a wide screen the list stands on the left with the open item beside it; on anything
+//   narrower each is a screen of its own and the route says which. The pane beside the list is never a void: with
+//   nothing open it holds `InboxOverview` — what the view holds, how much of it is late, and the keys that work it —
+//   never an empty void, in light or dark, and never a phone list whose divider runs down the screen's edge.
+
+/// THE LIST, AND WHAT IS OPEN BESIDE IT — `view`'s `WorkList` and, beside it on a wide screen, the slot: the open item,
+/// or `InboxOverview` when nothing is open. Narrower than a tablet, the list and the item are one screen each — the
+/// list while nothing is `open`, the item once something is. `hrefOf` says where a row opens; `whoFor` (optional) names
+/// who each item is for, by its id, when the app's requesters have no account (a mail sender) — with `onShown` (which
+/// items the list shows, and its filter) and `whoMatches` (the items the app finds by who they are for) — see `WorkList`.
+/// The divider is the list's own right edge, drawn only while something stands beside it. `headerNamesView`: the
+/// app's page header already names the view — then on a phone, where the list is the whole screen, the list says only
+/// how many items it holds instead of its name a second time.
+[Composable]
+public component InboxPanes(string view, Func<WorkRow, string> hrefOf, Guid open, string title = "",
+                            Func<Guid, string>? whoFor = null, BulkMenu? more = null,
+                            Action<Guid, List<Guid>>? onMore = null, string listW = "440px",
+                            bool headerNamesView = false, Action<List<Guid>, string>? onShown = null,
+                            List<Guid>? whoMatches = null, bool pageOpen = false, bool pageWide = false) {
+  // Something is open beside the list — an item, or (`pageOpen`) one of the app's own pages in the pane: a form, a
+  // search. On a phone that is the screen, and the list is one press back.
+  live var showing = open != Guid.Empty || pageOpen || pageWide;
+  // `pageWide`: the app's page wants the whole width — a report, a dashboard — so the list steps aside entirely (the
+  // rail still holds every view, one press away).
+  render {
+    Row(gap: 0, align: Align.Stretch, h: "100%", minH: "0", minW: "0") {
+      if (!pageWide && (!showing || Layout.AtLeast(Tablet))) {
+        Box(w: Layout.AtLeast(Tablet) ? listW : "100%", shrink: 0, h: "100%", minH: "0", minW: "0",
+            borderRW: Layout.AtLeast(Tablet) ? 1 : 0, border: Colors.Border) {
+          // On a phone the list is the whole screen; when the header above already names the view, it is not said twice.
+          WorkList(view, hrefOf, open, title: title, whoFor: whoFor, more: more, onMore: onMore,
+                   titled: !headerNamesView || Layout.AtLeast(Tablet), onShown: onShown, whoMatches: whoMatches);
+        }
+      }
+      Stack(gap: 0, grow: 1, minW: "0", minH: "0", h: "100%", bg: Colors.Bg,
+            display: showing || Layout.AtLeast(Tablet) ? Display.Flex : Display.None) {
+        Slot;
+      }
+    }
+  }
+}

@@ -37,14 +37,14 @@ void the_rail_lights_only_what_is_yours() {
     var mine = Arrived("Printer jams on page two", TimeSpan.FromMinutes(5));
     Arrived("VPN drops every hour", TimeSpan.FromMinutes(12));
     Arrived("Invoice shows the old address", TimeSpan.FromMinutes(40));
-    TakeWork(mine);
+    WorkHolding.TakeWork(mine);
     Workflow.Settle(mine);
-    var c = Counts();
+    var c = WorkDesk.Counts();
     Assert.Equal(1, c.Mine);
     Assert.Equal(2, c.Unassigned);
     Assert.Equal(0, c.Offered);
     // The rows the rail is built from — the lamp is on "Mine" because it holds something, and "Offered to me" is absent.
-    var nav = InboxNav(c, Queue.Where(q => q.Active).ToList(), new List<InboxView>(), "/inbox");
+    var nav = DeskWording.InboxNav(c, Queue.Where(q => q.Active).ToList(), new List<InboxView>(), "/inbox");
     var work = nav[0].Children;
     Assert.True(work.Single(n => n.Label == "Mine").Live);
     Assert.False(work.Any(n => n.Label == "Offered to me"));
@@ -85,31 +85,31 @@ void a_chip_is_coloured_only_when_we_owe_it_and_it_is_late() {
     Arrived("At risk: exports time out", TimeSpan.FromMinutes(100));         // 0:20 left — past 75%
     Arrived("Late: the API returns 500s", TimeSpan.FromMinutes(150));        // −0:30, and 9:30 of its resolution left
     var waiting = Arrived("Waiting: needs their invoice number", TimeSpan.FromMinutes(30));
-    Responded(waiting);
-    WaitOn(waiting, WaitFor.Requester);
+    waiting.Responded();
+    waiting.WaitOn(WaitFor.Requester);
     Workflow.Settle(waiting);
-    var open = Rows(BuiltInView.Open);
+    var open = WorkDesk.ViewRows(BuiltInView.Open);
     var fresh = RowOf(open, "Fresh: login loops on Safari");
     var risky = RowOf(open, "At risk: exports time out");
     var late = RowOf(open, "Late: the API returns 500s");
-    Assert.Equal(Tone.Default, DueTone(fresh.Handling, fresh.Sla, fresh.DueAt, fresh.Budget, now));
-    Assert.Equal(Tone.Warning, DueTone(risky.Handling, risky.Sla, risky.DueAt, risky.Budget, now));
+    Assert.Equal(Tone.Default, DeskWording.DueTone(fresh.Handling, fresh.Sla, fresh.DueAt, fresh.Budget, now));
+    Assert.Equal(Tone.Warning, DeskWording.DueTone(risky.Handling, risky.Sla, risky.DueAt, risky.Budget, now));
     // The late row's countdown is its resolution, with 9:30 left — ink; the broken first response is its LAMP's.
-    Assert.Equal(Tone.Default, DueTone(late.Handling, late.Sla, late.DueAt, late.Budget, now));
+    Assert.Equal(Tone.Default, DeskWording.DueTone(late.Handling, late.Sla, late.DueAt, late.Budget, now));
     Assert.Equal("first response", fresh.DueWord);
     Assert.Equal("", fresh.OfferedTo);                                  // nothing is offered: no name, no countdown
     Assert.True(fresh.OfferEndsAt == null);
     Assert.Equal("Dev", fresh.Requester);
     Assert.Equal("Enterprise", fresh.Tier);
-    var paused = RowOf(Rows(BuiltInView.Waiting), "Waiting: needs their invoice number");
-    Assert.Equal(Tone.Ghost, DueTone(paused.Handling, paused.Sla, paused.DueAt, paused.Budget, now));
+    var paused = RowOf(WorkDesk.ViewRows(BuiltInView.Waiting), "Waiting: needs their invoice number");
+    Assert.Equal(Tone.Ghost, DeskWording.DueTone(paused.Handling, paused.Sla, paused.DueAt, paused.Budget, now));
     // The LAMP says what each waits on; only the broken promise is red there too.
-    Assert.Equal(Tone.Danger, LampFor(late.Handling, late.Sla).Tone);
-    Assert.True(LampFor(fresh.Handling, fresh.Sla).Live);
-    Assert.True(LampFor(paused.Handling, paused.Sla).Waiting);
-    Assert.Equal("1:50", Countdown(fresh.DueAt.Value, now));
-    Assert.Equal("−0:30", Countdown(late.BreachedAt.Value, now));       // the first response, missed half an hour ago…
-    Assert.Equal("9:30", Countdown(late.DueAt!.Value, now));             // …and what still runs: the resolution
+    Assert.Equal(Tone.Danger, DeskWording.LampFor(late.Handling, late.Sla).Tone);
+    Assert.True(DeskWording.LampFor(fresh.Handling, fresh.Sla).Live);
+    Assert.True(DeskWording.LampFor(paused.Handling, paused.Sla).Waiting);
+    Assert.Equal("1:50", ServiceLevels.Countdown(fresh.DueAt.Value, now));
+    Assert.Equal("−0:30", ServiceLevels.Countdown(late.BreachedAt.Value, now));       // the first response, missed half an hour ago…
+    Assert.Equal("9:30", ServiceLevels.Countdown(late.DueAt!.Value, now));             // …and what still runs: the resolution
   }
   Ui.Viewport(1440, 900);
   Ui.SignInAs(Lena);
@@ -187,7 +187,7 @@ void the_assign_menu_lists_only_who_may_hold_it_with_their_load() {
   runas (Lena) {
     var r = Arrived("Database backups fail at night", TimeSpan.FromMinutes(8));
     id = r.Id;
-    var people = Eligible(r);
+    var people = WorkHolding.Eligible(r);
     Assert.Equal("Rahul", string.Join(", ", people.Select(p => p.Name).ToList()));
     Assert.Equal(0, people[0].Load);
     Assert.Equal(8, people[0].Capacity);
@@ -226,9 +226,9 @@ void an_item_with_only_a_due_date_shows_its_clock_and_never_says_no_promise_appl
     id = r.Id;
     // The desk's policies are all active, and one would match — but an item with its own due date takes none: the
     // date is its only promise, and no first-reply clock is invented for it.
-    Assert.True(PolicyMatching(WorkPriority.Normal, CompanyNamed("Larkspur").Tier, null, "", "", "", false) != null);
+    Assert.True(ServiceLevels.PolicyMatching(WorkPriority.Normal, CompanyNamed("Larkspur").Tier, null, "", "", "", false) != null);
     Assert.Null(Request.Single(x => x.Id == id).Policy);
-    Assert.True(HasPromise(r));
+    Assert.True(ServiceLevels.HasPromise(r));
     // …and its arrival says what it is promised, not that nothing is.
     Assert.Equal("Arrived — due by 2 July 2026 07:00 UTC.", Told.Single(t => t.Item == id && t.Kind == "work-queues.item-arrived").Text);
   }
@@ -256,11 +256,11 @@ void the_list_is_worked_from_the_keyboard() {
   Ui.Visit("/inbox/unassigned");
   runas (Ines) {                                                   // due first: the oldest promise runs out first
     Assert.Equal("First in line, Second in line, Third in line",
-                 string.Join(", ", Ordered(Rows(BuiltInView.Unassigned), WorkSort.Due).Select(r => r.Title).ToList()));
+                 string.Join(", ", DeskWording.Ordered(WorkDesk.ViewRows(BuiltInView.Unassigned), WorkSort.Due).Select(r => r.Title).ToList()));
   }
   Ui.Press("J");
   Ui.Press("T");
-  runas (Ines) { Assert.Equal(1, Counts().Mine); }
+  runas (Ines) { Assert.Equal(1, WorkDesk.Counts().Mine); }
   Assert.Hidden("First in line", within: "Unassigned list");
   Ui.Press("J");
   Ui.Press("X");
@@ -283,9 +283,9 @@ void the_list_is_worked_from_the_keyboard() {
 void the_settings_say_which_policy_applies_to_an_example_item() {
   runas (Ada) {
     Assert.Equal("“Enterprise urgent” — first response 30m, next response 1h, resolution 4h, around the clock.",
-                 WhichPolicy(WorkPriority.Urgent, OrganizationTier.Single(t => t.Name == "Enterprise").Id, null, "", "", false));
+                 ServiceLevels.WhichPolicy(WorkPriority.Urgent, OrganizationTier.Single(t => t.Name == "Enterprise").Id, null, "", "", false));
     Assert.Equal("“Standard” — first response 8h, next response 8h, resolution 1d, in Business hours.",
-                 WhichPolicy(WorkPriority.Normal, null, null, "", "", false));
+                 ServiceLevels.WhichPolicy(WorkPriority.Normal, null, null, "", "", false));
   }
   Ui.Viewport(1440, 900);
   Ui.SignInAs(Ada);
@@ -312,7 +312,7 @@ void an_offer_counts_down_in_the_list() {
   runas (Ada) { Team("Acme", "Mateo", "Lena", new List<string> { "Ines" }); }
   runas (Lena) {
     var r = Ask("Acme cannot export", org: "Acme");
-    var row = RowOf(Rows(BuiltInView.Open), "Acme cannot export");
+    var row = RowOf(WorkDesk.ViewRows(BuiltInView.Open), "Acme cannot export");
     Assert.Equal("Mateo", row.OfferedTo);
     Assert.True(row.OfferEndsAt != null);
     Assert.True(About(row.OfferEndsAt!.Value - DateTime.UtcNow, TimeSpan.FromMinutes(15)));
@@ -340,12 +340,12 @@ void team_load_shows_who_is_at_capacity() {
     UnitOfWork.Commit();
   }
   runas (Rahul) {
-    TakeWork(Arrived("One for Rahul", TimeSpan.FromMinutes(20)));
-    TakeWork(Arrived("Two for Rahul", TimeSpan.FromMinutes(110)));
+    WorkHolding.TakeWork(Arrived("One for Rahul", TimeSpan.FromMinutes(20)));
+    WorkHolding.TakeWork(Arrived("Two for Rahul", TimeSpan.FromMinutes(110)));
   }
   runas (Lena) {
-    MarkAway(PersonNamed("Ines"), DateTime.UtcNow.AddDays(1), PersonNamed("Rahul"));
-    var rows = TeamRows();
+    TeamPresence.MarkAway(PersonNamed("Ines"), DateTime.UtcNow.AddDays(1), PersonNamed("Rahul"));
+    var rows = TeamPresence.Rows();
     var rahul = rows.Single(r => r.Name == "Rahul");
     Assert.Equal("Rahul", rows[0].Name);                              // the busiest first
     Assert.Equal(2, rahul.Load);
@@ -378,8 +378,8 @@ void my_status_is_what_routing_reads() {
   Ui.Click("Busy — nothing new");
   Assert.Visible("Busy");
   runas (Ines) {
-    Assert.Equal(Presence.Busy, MyPresence().Status);
-    Assert.False(OnDuty(PersonNamed("Ines"), DateTime.UtcNow));
+    Assert.Equal(Presence.Busy, TeamPresence.MyPresence().Status);
+    Assert.False(TeamPresence.OnDuty(PersonNamed("Ines"), DateTime.UtcNow));
   }
   Ui.Shot("my-status-busy-light");
 }
@@ -453,7 +453,7 @@ void the_inbox_settings_pages_draw_for_an_admin() {
 
 /// ⭐ A SAVED VIEW WITH THE APP'S OWN FILTER LISTS WHAT THE FILTER KEEPS — reached from another view, as a person
 /// reaches it. The list asks the app's filter whenever its view changes, so a list moved from one view to another asks it
-/// for the new view — otherwise it would list nothing while the server's `AppFilteredBy` named its items — and does so in
+/// for the new view — otherwise it would list nothing while the server's `WorkDesk.AppFilteredBy` named its items — and does so in
 /// place: the click is judged by the redraw check too, so the list's toolbar and bulk bar are not drawn twice.
 [Test(Desk)]
 void a_saved_view_with_the_apps_own_filter_lists_what_the_filter_keeps() {
@@ -464,7 +464,7 @@ void a_saved_view_with_the_apps_own_filter_lists_what_the_filter_keeps() {
     var refunds = new InboxView { Name = "Refunds", Owner = PersonNamed("Ines"), AppFilter = "says:refund" };
     UnitOfWork.Commit();
     view = refunds.Id;
-    Assert.Equal(1, AppFilteredBy(view).Count);
+    Assert.Equal(1, WorkDesk.AppFilteredBy(view).Count);
   }
   Ui.Viewport(1440, 900);
   Ui.SignInAs(Ines);

@@ -1,0 +1,11 @@
+namespace Osysharp.WorkQueues;
+
+/// A routing rule placed it in a queue — `Step.Rule` names the rule, `Step.To` the queue. Raised beside `ItemQueued`
+/// only when a rule decided, so a timeline or an automation that cares about routing hears it without hearing every
+/// arrival.
+[Event("A routing rule places it")]
+public sealed class ItemRouted {
+  public WorkItem Item;
+  public InboxStep Step;
+  public override string Sentence() { return DeskWording.InboxStepWords(Step); }
+}

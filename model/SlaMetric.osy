@@ -1,0 +1,9 @@
+namespace Osysharp.WorkQueues;
+
+/// The three promises. Fixed, so policies, clocks and reports can name them; the app supplies its own WORDS for them
+/// ("feedback due", "decide by", "acknowledge") through `InboxWords`.
+public enum SlaMetric {
+  [Label("First response")] FirstResponse,
+  [Label("Next response")] NextResponse,
+  [Label("Resolution")] Resolution,
+}

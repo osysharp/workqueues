@@ -1,0 +1,13 @@
+namespace Osysharp.WorkQueues;
+
+/// One promise of a policy: "first response within 4h".
+[Unique(Policy, Metric, "The policy already promises that.")]
+public entity SlaTarget {
+  [Required] SlaPolicy Policy;
+  SlaMetric Metric;
+  TimeSpan Within;
+  security {
+    allow read when WorksInbox;
+    allow create, update, delete when AdministersInbox;
+  }
+}

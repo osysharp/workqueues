@@ -1,0 +1,14 @@
+namespace Osysharp.WorkQueues;
+
+/// One link as an item shows it — the words from its side, and the other item.
+public class ItemLink {
+  public Guid Link;
+  public string Key = "";
+  public string Words = "";
+  public Guid Other;
+  public string Reference = "";
+  public string Title = "";
+  public Handling Handling;
+  /// People may remove it — a kind they may choose. A link only the app's code makes stays.
+  public bool Removable;
+}

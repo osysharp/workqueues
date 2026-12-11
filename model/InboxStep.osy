@@ -1,0 +1,33 @@
+namespace Osysharp.WorkQueues;
+
+/// A step of an item's trail as facts — who had it and who has it, which queue, why — as they were at the time. What a
+/// step's event carries (`HolderChanged.Step`), and what the trail is said from.
+public class InboxStep {
+  /// Why it moved.
+  public HandoverReason? Reason;
+  /// Who held it before, who holds it now, and who did it — "" for nobody (the inbox did it, or nobody holds it).
+  public string From = "";
+  public string To = "";
+  public string By = "";
+  /// Who else it is about — offered to, skipped, the one whose offer ran out, the one a rule named.
+  public string About = "";
+  /// The queue it waits in, and the one it came from.
+  public string Queue = "";
+  public string FromQueue = "";
+  /// The routing rule that did it.
+  public string Rule = "";
+  /// Why somebody could not take it, and until when they are away.
+  public Unavailability? Because;
+  public DateTime? Until;
+  /// A number of minutes — an offer's window, how long it went untaken.
+  public int? Minutes;
+  /// The level it was escalated to.
+  public int? Level;
+  /// The promise and its moment, when a promise is why.
+  public SlaMetric? Metric;
+  public SlaMoment? Moment;
+  /// Somebody's own words — why it was escalated.
+  public string Detail = "";
+  /// When it happened.
+  public DateTime At = DateTime.MinValue;
+}

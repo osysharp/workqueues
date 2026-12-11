@@ -1,0 +1,17 @@
+namespace Osysharp.WorkQueues;
+
+/// Its due date moved, and why.
+[Event("Its due date moves")]
+public sealed class DueMoved {
+  public WorkItem Item;
+  public DateTime? WasDue;
+  public DateTime? Due;
+  public string Detail = "";
+  public override string Sentence() { return Words(this); }
+
+  internal static string Words(DueMoved happened) {
+    var due = happened.Due != null ? $"{happened.Due.Value:d MMM yyyy}" : "—";
+    var wasDue = happened.WasDue != null ? $"{happened.WasDue.Value:d MMM yyyy}" : "—";
+    return $"Due {wasDue} → {due}: {happened.Detail}";
+  }
+}

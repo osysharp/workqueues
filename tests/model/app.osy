@@ -69,18 +69,18 @@ workflow SpendApproval {
   Autostart = true;
   Initial   = Manager;
   // The approver decides — or whoever covers for them while they are away, never on their own request (four eyes).
-  [Authorize(u => ActsFor(u, this.Item.Approver) && u != this.Item.Requester)] event Approve();
-  [Authorize(u => ActsFor(u, this.Item.Approver) && u != this.Item.Requester)] event Reject(string why);
+  [Authorize(u => Absence.ActsFor(u, this.Item.Approver) && u != this.Item.Requester)] event Approve();
+  [Authorize(u => Absence.ActsFor(u, this.Item.Approver) && u != this.Item.Requester)] event Reject(string why);
   state Manager {
-    on Approve { Responded(this.Item); goto Finance; }
-    on Reject(string why) { Responded(this.Item); goto Rejected; }
+    on Approve { this.Item.Responded(); goto Finance; }
+    on Reject(string why) { this.Item.Responded(); goto Rejected; }
   }
   state Finance {
     on Approve { goto Approved; }
     on Reject(string why) { goto Rejected; }
   }
-  terminal success Approved { enter { WorkDone(this.Item); } }
-  terminal success Rejected { enter { WorkDone(this.Item); } }
+  terminal success Approved { enter { this.Item.FinishWork(); } }
+  terminal success Rejected { enter { this.Item.FinishWork(); } }
 }
 
 /// What the kit told the app — one row per event, so a test can read what happened, in order.
@@ -102,18 +102,18 @@ InboxStep StepHeard(WorkItem item, string kind) {
   return new InboxStep { At = t.At, To = t.To, Reason = t.Reason };
 }
 
-/// A step of an item's trail as its reader reads it — said by the server from the step's facts (`TrailWords`).
-string Said(Handover step) { return TrailWords(new List<Guid> { step.Id })[0].Text; }
+/// A step of an item's trail as its reader reads it — said by the server from the step's facts (`DeskWording.TrailWords`).
+string Said(Handover step) { return DeskWording.TrailWords(new List<Guid> { step.Id })[0].Text; }
 
 // What the inbox tells, heard as the app hears it: every one of its events, with the sentence the kit says for it — and,
-// for the ones that name somebody to tell, what that person reads (`InboxNotice`). An app with a bell uses
+// for the ones that name somebody to tell, what that person reads (`DeskWording.InboxNotice`). An app with a bell uses
 // Osysharp.WorkQueues.Notifications for those instead; this app has none, so it writes them down.
 [On]
 void HeardFromTheInbox(Event e) {
   var about = Events.About(e);
-  if (!IsInboxEvent(e) || about == null) { return; }
+  if (!ItemArrived.IsInboxEvent(e) || about == null) { return; }
   var step = StepIn(e);
-  new Told { Item = about!.Id, Kind = Events.Name(e), Text = e.Sentence(), At = InboxTime(e),
+  new Told { Item = about!.Id, Kind = Events.Name(e), Text = e.Sentence(), At = ServiceLevels.InboxTime(e),
              To = step != null ? step!.To : "", Reason = step != null ? step!.Reason : null };
 }
 
@@ -138,7 +138,7 @@ InboxStep? StepIn(Event e) {
 
 /// `who` was told about `item` — kept as what they read.
 void Noticed(WorkItem item, string who, Event e) {
-  new Told { Item = item.Id, Kind = "notify:" + who, Text = InboxNotice(e), At = InboxTime(e) };
+  new Told { Item = item.Id, Kind = "notify:" + who, Text = DeskWording.InboxNotice(e), At = ServiceLevels.InboxTime(e) };
 }
 
 /// The desk's own filter for a saved view — "says:<words>" keeps the requests whose body says them. The kit knows

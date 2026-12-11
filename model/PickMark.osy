@@ -1,0 +1,15 @@
+namespace Osysharp.WorkQueues;
+
+/// A row's pick box — a COMMAND, not a binding: whether it is ticked follows from the list's selection, and pressing
+/// it changes the selection. Drawn as a checkbox and announced as one.
+[Composable]
+internal component PickMark(bool on, Action onToggle, string label) {
+  render {
+    Pressable(onClick: onToggle, label: label, role: UiRole.Checkbox, checked: on,
+              w: "16px", h: "16px", shrink: 0, rounded: Radius.Sm, borderW: 1,
+              border: on ? Colors.Primary : Colors.Border, bg: on ? Colors.Primary : Colors.Surface,
+              color: Colors.OnPrimary, transition: Motion.Fast) {
+      if (on) { Icon(Icons.Check, size: 12); }
+    }
+  }
+}

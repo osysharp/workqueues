@@ -1,0 +1,238 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+using Osysharp.ServiceHours;
+
+/// Who is on duty: availability, absence and cover, and how each person's standing reads on the desk.
+public static class TeamPresence {
+  /// Everybody who works a queue: their load against their capacity, what of it is at risk, whether they are on, and who
+  /// covers for them while away. Five statements however large the team; the busiest first.
+  [SuppressWarning("cost-unbounded-read")]   // one row per person who works a queue — the team view shows every one of them
+  [Server, Authorize(IsAuthenticated)]
+  public static List<TeamRow> Rows() {
+    var now = DateTime.UtcNow;
+    var rows = new Dictionary<Guid, TeamRow>();
+    var order = new List<Guid>();
+    var queues = new Dictionary<Guid, List<string>>();
+    foreach (var m in QueueMember.Where(m => m.Active && m.Queue.Active).Include(m => m.Member).Include(m => m.Queue).ToList()) {
+      var pid = m.Member.Id;
+      var cap = m.Capacity != null ? m.Capacity.Value : m.Queue.DefaultCapacity;
+      if (!rows.ContainsKey(pid)) {
+        rows[pid] = new TeamRow { Person = pid, Name = WorkHolding.NameOf(m.Member), Capacity = cap };
+        order.Add(pid);
+        queues[pid] = new List<string>();
+      }
+      if (cap > rows[pid].Capacity) { rows[pid].Capacity = cap; }
+      if (!queues[pid].Contains(m.Queue.Name)) { queues[pid].Add(m.Queue.Name); }
+    }
+    if (order.Count == 0) { return new List<TeamRow>(); }
+    var covers = new Dictionary<Guid, Guid>();
+    foreach (var a in Availability.Where(a => order.Contains(a.Person.Id)).ToList()) {
+      var r = rows[a.Person.Id];
+      r.Status = a.Status;
+      if (a.Capacity != null && a.Capacity.Value < r.Capacity) { r.Capacity = a.Capacity.Value; }
+      r.OnHours = ServiceHours.IsOpen(a.Hours, now);
+      if (a.Status == Presence.Away) { r.Away = true; r.AwayUntil = a.AwayUntil; }
+      if (a.CoveredBy != null) { covers[a.Person.Id] = a.CoveredBy.Id; }
+    }
+    foreach (var a in Absence.Where(a => order.Contains(a.Person.Id) && a.State == AbsenceState.Away).ToList()) {
+      var r = rows[a.Person.Id];
+      r.Away = true;
+      r.AwayUntil = a.Until;
+      if (a.CoveredBy != null) { covers[a.Person.Id] = a.CoveredBy.Id; }
+    }
+    foreach (var t in WorkItem.Where(w => w.Assignee != null && order.Contains(w.Assignee.Id)
+        && (w.Handling == Handling.New || w.Handling == Handling.Owed || w.Handling == Handling.Answered
+            || w.Handling == Handling.WaitingOnOthers))
+      .GroupBy(w => new() { Person = w.Assignee.Id, Sla = w.Sla })
+      .Select(g => new PersonTally { Person = g.Key.Person, Sla = g.Key.Sla, Count = g.Count() })
+      .ToList()) {
+      if (!rows.ContainsKey(t.Person)) { continue; }
+      rows[t.Person].Load = rows[t.Person].Load + t.Count;
+      if (t.Sla != SlaState.OnTrack) { rows[t.Person].AtRisk = rows[t.Person].AtRisk + t.Count; }
+    }
+    foreach (var pid in order) {
+      rows[pid].Queues = string.Join(" · ", queues[pid]);
+      if (covers.ContainsKey(pid)) {
+        var cover = covers[pid];
+        rows[pid].Cover = rows.ContainsKey(cover) ? rows[cover].Name : "somebody outside the queues";
+      }
+    }
+    return order.Select(pid => rows[pid])
+      .OrderByDescending(r => r.Capacity <= 0 ? 0.0 : (double)r.Load / (double)r.Capacity).ThenBy(r => r.Name).ToList();
+  }
+
+  /// The viewer's own standing: their status, hours, any time away and its cover, and their load.
+  [Server, Authorize(IsAuthenticated)]
+  public static MyStanding MyPresence() {
+    var me = Session.CurrentUser;
+    var s = new MyStanding();
+    if (me == null) { return s; }
+    var now = DateTime.UtcNow;
+    var a = Availability.Where(x => x.Person == me).Include(x => x.CoveredBy).FirstOrDefault();
+    if (a != null) {
+      s.Status = a.Status;
+      s.OnHours = ServiceHours.IsOpen(a.Hours, now);
+      if (a.Status == Presence.Away) { s.Away = true; s.AwayUntil = a.AwayUntil; }
+      if (a.CoveredBy != null) { s.Cover = WorkHolding.NameOf(a.CoveredBy); }
+    }
+    var away = Absence.Where(x => x.Person == me && x.State == AbsenceState.Away).Include(x => x.CoveredBy).FirstOrDefault();
+    if (away != null) {
+      s.Away = true;
+      s.AwayUntil = away.Until;
+      if (away.CoveredBy != null) { s.Cover = WorkHolding.NameOf(away.CoveredBy); }
+    }
+    s.Load = WorkRouting.Load(me!);
+    return s;
+  }
+
+  /// Say how you stand for routing — Available (give me work), Busy (working, give me nothing new) or Offline. Going
+  /// away is `GoAway` (it hands your work over); coming back from it is `ComeBack`. Available again pulls pooled work.
+  [Server, Authorize(IsAuthenticated)]
+  public static void SetMyPresence(Presence status) {
+    if (status == Presence.Away) { throw new ValidationException("Going away hands your work over — say until when, with GoAway."); }
+    var me = Session.CurrentUser;
+    if (me == null) { throw new ValidationException("Sign in first."); }
+    var a = Availability.FirstOrDefault(x => x.Person == me);
+    if (a == null) { a = new Availability { Person = me!, Status = status }; }
+    else { a.Status = status; a.AwayUntil = null; }
+    UnitOfWork.Commit();
+    if (status == Presence.Available) { WorkRouting.Refill(me, null, DateTime.UtcNow); }
+  }
+
+  /// The lamp a standing is drawn with: available green, busy amber, away violet, offline dark.
+  internal static LampLook StandingLamp(Presence status, bool away, bool onHours) {
+    if (away || status == Presence.Away) { return new LampLook { Lit = false, Waiting = true }; }
+    if (status == Presence.Offline || !onHours) { return new LampLook { Lit = false }; }
+    if (status == Presence.Busy) { return new LampLook { Lit = true, Tone = Tone.Warning }; }
+    return new LampLook { Lit = true, Tone = Tone.Success };
+  }
+
+  /// A standing in words — "Available", "Busy", "Off shift", "Away until Fri 12 Oct".
+  internal static string StandingWord(Presence status, bool away, DateTime? until, bool onHours) {
+    if (away || status == Presence.Away) { return until != null ? "Away until " + $"{until.Value:ddd d MMM}" : "Away"; }
+    if (status == Presence.Offline) { return "Offline"; }
+    if (status == Presence.Busy) { return "Busy"; }
+    return onHours ? "Available" : "Off shift";
+  }
+
+  /// How a person stands for routing at `now`: available, on their hours, not away.
+  public static bool OnDuty(Principal person, DateTime now) {
+    var a = Availability.FirstOrDefault(x => x.Person == person);
+    return OnDutyBy(a, now) && !Absence.Any(x => x.Person == person && x.State == AbsenceState.Away);
+  }
+
+  /// `OnDuty`, from an availability row already read (null: none — available around the clock).
+  internal static bool OnDutyBy(Availability? a, DateTime now) {
+    if (a == null) { return true; }
+    if (a.Status != Presence.Available) { return false; }
+    return ServiceHours.IsOpen(a.Hours, now);
+  }
+
+  /// Go away now — until `until` (none: until you come back), with `cover` taking your work. Answers the absence.
+  public static Absence GoAway(DateTime? until = null, Principal? cover = null, string reason = "") {
+    return Away(Session.CurrentUser, until, cover, reason);
+  }
+
+  /// A lead marks `person` away now. (The absence's own rule refuses anybody else.)
+  public static Absence MarkAway(Principal person, DateTime? until = null, Principal? cover = null, string reason = "") {
+    return Away(person, until, cover, reason);
+  }
+
+  internal static Absence Away(Principal person, DateTime? until, Principal? cover, string reason) {
+    var now = DateTime.UtcNow;
+    var a = new Absence { Person = person, From = now, Until = until != null ? until.Value : now.AddYears(1), CoveredBy = cover,
+                          Reason = reason };
+    UnitOfWork.Commit();
+    return a;
+  }
+
+  /// You are back: every live absence of yours ends, an availability marked away is available again, and you are given
+  /// work again.
+  public static void ComeBack() { Back(Session.CurrentUser); }
+
+  /// A lead brings `person` back.
+  public static void MarkBack(Principal person) { Back(person); }
+
+  [SuppressWarning("cost-unbounded-read")]   // one person's absences
+  internal static void Back(Principal person) {
+    var now = DateTime.UtcNow;
+    var availability = Availability.FirstOrDefault(a => a.Person == person);
+    if (availability != null && availability.Status == Presence.Away) {
+      availability.Status = Presence.Available;
+      availability.AwayUntil = null;
+    }
+    UnitOfWork.Commit();
+    foreach (var a in Absence.Where(a => a.Person == person && (a.State == AbsenceState.Away
+        || (a.State == AbsenceState.Planned && a.From <= now))).ToList()) {
+      AbsenceFlow.RaiseEnd(a);
+    }
+    WorkRouting.Refill(person, null, now);
+  }
+
+  /// The cover named on `person`'s availability, or null.
+  internal static Principal? CoverOfAvailability(Principal person) {
+    var a = Availability.FirstOrDefault(x => x.Person == person);
+    return a == null ? null : a.CoveredBy;
+  }
+
+  /// Put `item` on `to` — the inbox's own move (cover), recorded with `reason` and, for an absence, until when its holder
+  /// is away. Refused for anybody who may not hold it. The cover is told, in the words the trail says it in.
+  internal static void HandToCover(WorkItem item, Principal to, HandoverReason reason, DateTime? until) {
+    // SECURITY-INVARIANT(inbox-work-goes-only-to-who-may-hold-it) — the inbox's own moves ask too.
+    if (!MayHold(to, item)) { return; }
+    var from = item.Assignee;
+    item.Assignee = to;
+    var step = new Handover { Item = item, Step = WorkHolding.NextStep(item), From = from, To = to, FromQueue = item.Queue, ToQueue = item.Queue,
+                                Reason = reason, Until = until, At = DurableClock.UtcNow };
+    Raise(new HolderChanged { Item = item, Step = step.StepOf(), Told = to });
+  }
+
+  // ── follow-the-sun ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /// Halfway to the first-response target: an item whose holder is off their hours (or away) goes to the least loaded
+  /// member of its queue who is on theirs — so a promise made at 17:55 is not kept waiting for tomorrow's shift.
+  internal static void CoverIfOffHours(WorkItem item) {
+    if (item.Assignee == null || item.Queue == null || !item.Queue.CoverOffHours) { return; }
+    var holder = item.Assignee!;
+    if (OnDuty(holder, DurableClock.UtcNow)) { return; }
+    var cover = WorkRouting.Choose(item, item.Queue, Distribution.LeastLoaded, holder.Id);
+    if (cover == null) { return; }
+    Give(item, cover, HandoverReason.OffHoursCover);
+  }
+
+  /// When, from now, half of what is left of the first-response promise has passed — the follow-the-sun check. Null: no
+  /// promise, nobody holds it, or the queue does not cover off hours.
+  internal static TimeSpan? OffHoursCheckIn(WorkItem item) {
+    if (item.Queue == null || !item.Queue.CoverOffHours) { return null; }
+    var left = ServiceLevels.Left(item, SlaMetric.FirstResponse);
+    if (left == null) { return null; }
+    return TimeSpan.FromTicks(left.Value.Ticks / 2);
+  }
+
+  /// Put `item` on `member` — a queue's choice — and take their turn: stamp `LastGivenAt` strictly after every turn
+  /// already given in that queue, so two hand-outs in one instant still rotate. Whoever held it before has room again.
+  [SuppressWarning("cost-unbounded-read")]   // one queue's members
+  internal static void Give(WorkItem item, QueueMember member, HandoverReason reason) {
+    var to = member.Member;
+    // SECURITY-INVARIANT(inbox-work-goes-only-to-who-may-hold-it) — the choice reads membership and skills in bulk; the
+    // write asks the one question every path asks, so routing can never give an item to somebody who may not hold it,
+    // whatever the choice got wrong.
+    if (!MayHold(to, item)) { return; }
+    var now = DurableClock.UtcNow;
+    var stamp = now;
+    foreach (var m in QueueMember.Where(m => m.Queue == member.Queue).ToList()) {
+      // One MICROSECOND later, not one tick: a stored DateTime keeps microseconds, so a tick past the latest turn read back
+      // as that same turn — a tie, broken by name — and a start redelivered with its journaled (earlier) clock gave the
+      // first member a second turn (InboxUnderConcurrencyTests: Ada=6, Di=4).
+      if (m.LastGivenAt != null && m.LastGivenAt.Value >= stamp) { stamp = m.LastGivenAt.Value.AddMicroseconds(1); }
+    }
+    member.LastGivenAt = stamp;
+    var from = item.Assignee;
+    item.Assignee = to;
+    var given = new Handover { Item = item, Step = WorkHolding.NextStep(item), From = from, To = to, FromQueue = item.Queue, ToQueue = item.Queue,
+                                 Reason = reason, At = now };
+    Raise(new HolderChanged { Item = item, Step = given.StepOf() });
+    if (from != null) { WorkRouting.Refill(from, item); }
+  }
+}

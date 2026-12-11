@@ -1,0 +1,57 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+
+/// ONE change of who holds an item, or where it waits — the history "why is this here" reads, and reports' raw data.
+/// Written by the run only: it has no create grant.
+///
+/// ⚑ FACTS, NOT A SENTENCE: "Moved to Billing by Lena — Ines is not in Billing, so it is unheld." is said
+///   from `Reason`, `By`, `From`, `To` and `ToQueue` when it is read (`DeskWording.InboxStepWords`), in the reader's language.
+public entity Handover {
+  [Required] WorkItem Item;
+  Principal? From;
+  Principal? To;
+  Queue? FromQueue;
+  Queue? ToQueue;
+  HandoverReason Reason;
+  /// Who did it — none: the inbox did (routing, a timer).
+  Principal? By;
+  /// The routing rule that routed it, when one did.
+  RoutingRule? Rule;
+  /// Who the step is about when it was not handed to them — offered to, skipped, the one whose offer fell through.
+  Principal? About;
+  /// Why they could not take it just then, and until when they are away.
+  Unavailability? Because;
+  DateTime? Until;
+  /// Minutes — an offer's window, or how long it went untaken.
+  int? Minutes;
+  /// The level it was escalated to, and the promise whose moment escalated it, when one did.
+  int? Level;
+  SlaMetric? Metric;
+  SlaMoment? Moment;
+  /// Somebody's own words — why it was escalated.
+  [MaxLength(300)] string Detail = "";
+  DateTime At;
+  /// Its place in the item's trail: 1, 2, 3 …
+  int Step;
+  // SECURITY-INVARIANT(inbox-service-internals-are-staffs) — the requester's side reads no assignment history.
+  security {
+    allow read when WorksInbox;
+    // SECURITY-INVARIANT(inbox-a-restricted-queue-is-read-by-its-members-only), the trail half: a step of the trail says that an item exists, who holds it and why. So it follows its item —
+    // unreadable to staff outside a restricted queue, as the item is, or a technician outside "Locks" would count
+    // promises on a job he cannot see. Guarded by Osysharp.WorkQueues.Reports'
+    // tests/security.test.osy `a_job_in_a_restricted_queue_counts_only_for_those_who_may_see_it`.
+    deny read when WorksInbox && !AdministersInbox where Item.Queue != null && Item.Queue.Restricted
+      && !QueueMember.Any(m => m.Queue == Item.Queue && m.Member == user && m.Active) && Item.Assignee != user;
+  }
+
+  /// A step of the trail as the facts an event carries, and the trail says.
+  internal InboxStep StepOf() {
+    return new InboxStep {
+      Reason = this.Reason, From = WorkHolding.NameAt(this.From), To = WorkHolding.NameAt(this.To), By = WorkHolding.NameAt(this.By), About = WorkHolding.NameAt(this.About),
+      Queue = this.ToQueue != null ? this.ToQueue.Name : "", FromQueue = this.FromQueue != null ? this.FromQueue.Name : "",
+      Rule = this.Rule != null ? this.Rule.Name : "", Because = this.Because, Until = this.Until, Minutes = this.Minutes, Level = this.Level,
+      Metric = this.Metric, Moment = this.Moment, Detail = this.Detail, At = this.At,
+    };
+  }
+}

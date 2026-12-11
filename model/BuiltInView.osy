@@ -1,0 +1,28 @@
+namespace Osysharp.WorkQueues;
+
+//
+// ⚑ A VIEW ONLY FILTERS. Every list and every count is the VIEWER's own read, through every rule — the app's grants,
+//   the kit's floor, a restricted queue — so a view, a saved view or a count can never show anybody an item they may
+//   not read (SECURITY-INVARIANTs inbox-a-view-grants-nothing, inbox-a-count-is-the-viewers-own).
+//
+// Phases: WORKING = New, Owed, Answered · WAITING = waiting on the requester, on others, or paused · DONE = done.
+
+/// The views every inbox has. No setup; every app gets the same words.
+public enum BuiltInView {
+  /// What I hold — worked or waiting.
+  [Label("Mine")] Mine,
+  /// What is offered to me first (account routing).
+  [Label("Offered to me")] Offered,
+  /// The work of the organisations whose account team I am on.
+  [Label("My accounts")] MyAccounts,
+  /// Worked, and nobody holds it.
+  [Label("Unassigned")] Unassigned,
+  /// Everything being worked.
+  [Label("All open")] Open,
+  /// Not done, and a promise is at risk or breached.
+  [Label("At risk")] AtRisk,
+  /// Waiting on the requester, on others, or held.
+  [Label("Waiting")] Waiting,
+  /// Done — may reopen.
+  [Label("Done")] Done,
+}

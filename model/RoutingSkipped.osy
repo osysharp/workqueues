@@ -1,0 +1,15 @@
+namespace Osysharp.WorkQueues;
+
+/// Routing passed somebody over — away, at capacity, or not allowed to hold it — or a rule named somebody who may not.
+[Event("Routing passes somebody over")]
+public sealed class RoutingSkipped {
+  public WorkItem Item;
+  public InboxStep Step;
+  public override string Sentence() { return Words(Step); }
+
+  internal static string Words(InboxStep happened) {
+    var about = happened.About != "" ? happened.About : "somebody";
+    if (happened.Reason == null && happened.Rule != "") { return $"Rule “{happened.Rule}” names {about}, who may not hold it here."; }
+    return DeskWording.InboxStepWords(happened);
+  }
+}

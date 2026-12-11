@@ -1,0 +1,8 @@
+namespace Osysharp.WorkQueues;
+
+/// An id, a name and one reference's id — read as a projection.
+public class NamedRef {
+  public Guid Id;
+  public string Name = "";
+  public Guid? Ref;
+}

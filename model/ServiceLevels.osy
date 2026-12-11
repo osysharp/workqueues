@@ -1,0 +1,306 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+using Osysharp.Organizations.ServicePlans;
+using Osysharp.Organizations;
+using Osysharp.ServiceHours;
+
+/// The promises on an item and their clocks: which policy holds, what is due when, at risk, met or breached, and escalation.
+public static class ServiceLevels {
+  /// Escalate `item` to the next level — the queue its queue `EscalatesTo` — saying `why`. The team's (`WorksInbox`).
+  public static void EscalateWork(WorkItem item, string why) { Osysharp.WorkQueues.WorkHandling.RaiseEscalate(item, why); }
+
+  /// Move `item` up a level. `by`: who did it (none: a promise). `metric`, `moment`: the promise that did it, if one did.
+  internal static void LevelUp(WorkItem item, Principal? by, string why, SlaMetric? metric, SlaMoment? moment = null) {
+    var from = item.Queue;
+    if (from == null || from.EscalatesTo == null) {
+      throw new ValidationException((from == null ? "It" : from.Name) + " has no next level to escalate to.");
+    }
+    var to = from.EscalatesTo!;
+    if (!to.Active) { throw new ValidationException("The " + to.Name + " queue is closed."); }
+    var fromLevel = item.EscalationLevel;
+    var toLevel = to.Level > fromLevel ? to.Level : fromLevel + 1;
+    var holder = item.Assignee;
+    item.Queue = to;
+    item.EscalationLevel = toLevel;
+    // SECURITY-INVARIANT(inbox-work-goes-only-to-who-may-hold-it) — the holder keeps it at the new level only when they may
+    // hold it there (and the app wants that): an escalation into a restricted L3 never leaves it with an L1 agent.
+    var keeps = holder != null && App.Setting<InboxSetup>().KeepHolderOnEscalation && MayHold(holder!, item);
+    // A step from the holder to nobody says it is unheld (`DeskWording.InboxStepWords`).
+    if (holder != null && !keeps) { item.Assignee = null; }
+    if (item.OfferedTo != null) { WorkRouting.SettleOffer(item, null); }
+    new Escalation { Item = item, FromLevel = fromLevel, ToLevel = toLevel, FromQueue = from, ToQueue = to, By = by,
+                     Why = why, Metric = metric, Moment = moment, At = DurableClock.UtcNow };
+    var step = new Handover { Item = item, Step = WorkHolding.NextStep(item), From = holder, To = item.Assignee, FromQueue = from, ToQueue = to,
+                                Reason = HandoverReason.Escalated, By = by, Level = toLevel, Metric = metric, Moment = moment,
+                                Detail = why, At = DurableClock.UtcNow };
+    Raise(new ItemEscalated { Item = item, Step = step.StepOf() });
+    if (item.Assignee == null) { WorkHolding.Distribute(item, null); }
+    if (holder != null && !keeps) { WorkRouting.Refill(holder, item); }
+  }
+
+  /// The next priority up; Urgent stays Urgent.
+  internal static WorkPriority Raised(WorkPriority p) {
+    if (p == WorkPriority.Low) { return WorkPriority.Normal; }
+    if (p == WorkPriority.Normal) { return WorkPriority.High; }
+    return WorkPriority.Urgent;
+  }
+
+  /// What `item`'s policy does now that `metric` is at risk (or breached): each action once — the moment is recorded once
+  /// per clock cycle, and this runs only where it is recorded.
+  [SuppressWarning("cost-unbounded-read")]   // one policy's steps for one clock moment
+  internal static void Escalate(WorkItem item, SlaMetric metric, SlaMoment moment) {
+    if (item.Policy == null) { return; }
+    // Whoever is told hears the same event as everybody else; each says it in its reader's words when it is read.
+    var retarget = false;
+    foreach (var e in SlaEscalation.Where(e => e.Policy == item.Policy && e.Metric == metric && e.When == moment)
+        .Include(e => e.MoveTo).ToList()) {
+      if (e.Action == SlaAction.TellHolder) {
+        if (item.Assignee != null) {
+          Raise(new PromiseToldToHolder { Item = item, Holder = item.Assignee!, About = WorkHolding.NameAt(item.Assignee), Metric = metric, Moment = moment });
+        }
+      } else if (e.Action == SlaAction.TellLeads) {
+        Raise(new PromiseToldToLeads { Item = item, Metric = metric, Moment = moment });
+      } else if (e.Action == SlaAction.RaisePriority) {
+        var was = item.Priority;
+        var now = Raised(was);
+        if (now != was) {
+          item.Priority = now;
+          Raise(new PriorityChanged { Item = item, WasPriority = was, Priority = now, Metric = metric, Moment = moment });
+          retarget = true;
+        }
+      } else if (e.Action == SlaAction.Escalate) {
+        if (item.Queue != null && item.Queue.EscalatesTo != null) {
+          LevelUp(item, null, "", metric, moment);
+          retarget = true;
+        }
+      } else if (e.Action == SlaAction.MoveTo && e.MoveTo != null) {
+        if (item.Queue == null || item.Queue.Id != e.MoveTo.Id) {
+          MoveTo(item, e.MoveTo!, null, true);
+          retarget = true;
+        }
+      }
+    }
+    if (retarget) {
+      TakePolicy(item);
+      Workflow.Retarget();
+    }
+  }
+
+  /// When `e` happened — a promise's moment as its clock reached it (an imported item's breach is dated at its own minute,
+  /// not the night it was found), else when it was raised.
+  public static DateTime InboxTime(Event e) {
+    if (e is PromiseAtRisk risk) { return risk.At; }
+    if (e is PromiseBreached missed) { return missed.At; }
+    var delivery = Events.Delivery();
+    return delivery != null ? delivery!.RaisedAt : DateTime.UtcNow;
+  }
+
+  /// A promise's moment, in the app's words for the promise — "First reply is at risk", "Resolution was missed".
+  internal static string MomentWords(SlaMetric metric, SlaMoment moment) {
+    var promise = Capital(WordsFor(metric));
+    return moment == SlaMoment.AtRisk ? $"{promise} is at risk" : $"{promise} was missed";
+  }
+
+  /// What a promise's moment says — "First reply is at risk.", "Resolution time was missed.", "First reply met late."
+  internal static string PromiseWords(SlaMetric metric, string moment) {
+    var promise = Capital(WordsFor(metric));
+    if (moment == "at-risk") { return $"{promise} is at risk."; }
+    if (moment == "breached") { return $"{promise} time was missed."; }
+    if (moment == "met-late") { return $"{promise} met late."; }
+    return $"{promise} met.";
+  }
+
+  /// "First response is at risk." — said to whoever holds it, or a lead.
+  internal static string? PromiseNotice(SlaMetric? metric, SlaMoment? moment) {
+    if (metric == null || moment == null) { return null; }
+    return $"{MomentWords(metric.Value, moment.Value)}.";
+  }
+
+  /// `item` moves to `queue`; its holder keeps it only when they may hold it there. Left unheld in a queue that hands
+  /// work out, it is given out there.
+  internal static void MoveTo(WorkItem item, Queue queue, Principal? by, bool asLead) {
+    if (item.Queue != null && item.Queue.Id == queue.Id) { return; }
+    if (!queue.Active) { throw new ValidationException("The " + queue.Name + " queue is closed."); }
+    if (!asLead) {
+      if (by == null || !QueueMember.Any(m => m.Queue == queue && m.Member == by && m.Active)) {
+        throw new ValidationException("Only a member of " + queue.Name + " (or a lead) can move work into it.");
+      }
+      var mine = item.Assignee != null && item.Assignee.Id == by.Id;
+      if (item.Assignee != null && !mine && !App.Setting<InboxSetup>().AgentsHandOn) {
+        throw new ValidationException(WorkHolding.NameOf(item.Assignee) + " holds this — only a lead can move work a colleague holds.");
+      }
+    }
+    var fromQueue = item.Queue;
+    var holder = item.Assignee;
+    item.Queue = queue;
+    // Its holder keeps it only when they may hold it there — a step from them to nobody says it is unheld.
+    if (holder != null && !MayHold(holder, item)) { item.Assignee = null; }
+    var step = new Handover { Item = item, Step = WorkHolding.NextStep(item), From = holder, To = item.Assignee, FromQueue = fromQueue, ToQueue = queue,
+                                Reason = HandoverReason.Moved, By = by, At = DurableClock.UtcNow };
+    Raise(new ItemMoved { Item = item, Step = step.StepOf() });
+    if (holder != null && item.Assignee == null) {
+      WorkHolding.Distribute(item, null);
+      WorkRouting.Refill(holder, item);
+    }
+  }
+
+  /// The newest record of each promise, in metric order — what a header shows.
+  internal static List<SlaClock> LatestPerMetric(List<SlaClock> records) {
+    List<SlaClock> latest = [];
+    foreach (var metric in new List<SlaMetric> { SlaMetric.FirstResponse, SlaMetric.NextResponse, SlaMetric.Resolution }) {
+      var c = records.Where(r => r.Metric == metric).OrderByDescending(r => r.Cycle).FirstOrDefault();
+      if (c != null) { latest.Add(c); }
+    }
+    return latest;
+  }
+
+  /// A countdown read at a glance: "0:42", "3h", "2d" — "−0:05" once it is past.
+  public static string Countdown(DateTime due, DateTime now) {
+    var left = due - now;
+    var neg = left.TotalSeconds < 0.0;
+    var secs = Convert.ToInt(Math.Abs(Math.Truncate(left.TotalSeconds)));
+    var text = "";
+    if (secs >= 86400 * 2) { text = (secs / 86400) + "d"; }
+    else if (secs >= 3600 * 10) { text = (secs / 3600) + "h"; }
+    else {
+      var m = secs / 60;
+      var h = m / 60;
+      var mm = m % 60;
+      text = h + ":" + (mm < 10 ? "0" + mm : "" + mm);
+    }
+    return neg ? "−" + text : text;
+  }
+
+  /// The same span in words, for a screen reader: "42 minutes", "3 hours", "2 days".
+  internal static string Spoken(TimeSpan span) {
+    var secs = Math.Abs(span.TotalSeconds);
+    if (secs >= 86400.0 * 2.0) { return Convert.ToInt(Math.Floor(secs / 86400.0)) + " days"; }
+    if (secs >= 3600.0 * 2.0) { return Convert.ToInt(Math.Floor(secs / 3600.0)) + " hours"; }
+    var m = Convert.ToInt(Math.Floor(secs / 60.0));
+    return m == 1 ? "1 minute" : m + " minutes";
+  }
+
+  // ── choosing the policy ───────────────────────────────────────────────────────────────────────────────────────────────
+
+  /// The tier an item is served at: its organisation's, else the default tier.
+  internal static OrganizationTier? TierOf(WorkItem item) {
+    if (item.Organization != null && item.Organization.Tier != null) { return item.Organization.Tier; }
+    return OrganizationTier.DefaultTier();
+  }
+
+  /// The policy `item` is promised by: of the active policies whose every stated condition matches, the one stating the
+  /// MOST conditions; ties by `Position`. Null: no policy matches, and the item has no promise.
+  /// ⚑ AN ITEM THAT BRINGS ITS OWN DUE DATE (`DueAt` — a statutory deadline) TAKES NO POLICY: that date IS its promise, set
+  ///   by whatever made it: a privacy request, due in a calendar month by law, must not take the desk's ticket policy
+  ///   and show a "first reply" clock nobody owes it. Guarded by tests/ui.test.osy
+  ///   `an_item_with_only_a_due_date_shows_its_clock_and_never_says_no_promise_applies`.
+  internal static SlaPolicy? PolicyFor(WorkItem item) {
+    if (item.DueAt != null) { return null; }
+    return PolicyAt(item, TierOf(item));
+  }
+
+  /// `PolicyFor`, for an item whose tier the caller has already read.
+  internal static SlaPolicy? PolicyAt(WorkItem item, OrganizationTier? tier) {
+    if (item.DueAt != null) { return null; }
+    var vip = item.Requester != null && VipMembership.IsVip(item.Requester!);
+    return PolicyMatching(item.Priority, tier, item.Queue, item.Channel, item.Segment, item.Kind, vip);
+  }
+
+  /// The policy an item with these attributes is promised by — THE rule `PolicyFor` applies, and what the settings'
+  /// "which policy applies?" tester asks without an item.
+  [SuppressWarning("cost-unbounded-read")]   // the desk's active SLA policies — configuration, not data
+  public static SlaPolicy? PolicyMatching(WorkPriority priority, OrganizationTier? tier, Queue? queue, string channel, string segment,
+                                   string kind, bool vip) {
+    SlaPolicy? best = null;
+    var bestScore = -1;
+    foreach (var p in SlaPolicy.Where(p => p.Active).OrderBy(p => p.Position).ToList()) {
+      var score = 0;
+      if (p.Priority != null) { if (p.Priority != priority) { continue; } score = score + 1; }
+      if (p.Tier != null) { if (tier == null || p.Tier.Id != tier.Id) { continue; } score = score + 1; }
+      if (p.Queue != null) { if (queue == null || p.Queue.Id != queue.Id) { continue; } score = score + 1; }
+      if (p.Channel != "") { if (p.Channel != channel) { continue; } score = score + 1; }
+      if (p.Segment != "") { if (p.Segment != segment) { continue; } score = score + 1; }
+      if (p.Kind != "") { if (p.Kind != kind) { continue; } score = score + 1; }
+      if (p.ForVip) { if (!vip) { continue; } score = score + 1; }
+      if (score > bestScore) { best = p; bestScore = score; }
+    }
+    return best;
+  }
+
+  /// "Which policy applies to an item like this?" — the settings' tester, as a sentence: the policy, what it promises, and
+  /// the hours it counts in; or that nothing is promised. `tier` none: the default tier.
+  [SuppressWarning("cost-unbounded-read")]   // one policy's targets — at most one per metric
+  [Server, Authorize(IsAuthenticated)]
+  public static string WhichPolicy(WorkPriority priority, Guid? tier, Guid? queue, string channel, string kind, bool vip) {
+    var t = tier == null ? OrganizationTier.DefaultTier() : OrganizationTier.FirstOrDefault(x => x.Id == tier.Value);
+    var q = queue == null ? null : Queue.FirstOrDefault(x => x.Id == queue.Value);
+    var p = PolicyMatching(priority, t, q, channel, "", kind, vip);
+    if (p == null) { return "No policy applies — an item like this is promised nothing, and says so."; }
+    var parts = new List<string>();
+    foreach (var target in SlaTarget.Where(x => x.Policy == p).OrderBy(x => x.Metric).ToList()) {
+      parts.Add(WordsFor(target.Metric) + " " + BudgetWords(target.Within));
+    }
+    var hours = p.Hours == null ? "around the clock" : "in " + p.Hours.Name;
+    return "“" + p.Name + "” — " + (parts.Count == 0 ? "no targets yet" : string.Join(", ", parts)) + ", " + hours + ".";
+  }
+
+  /// A budget as a person says it: "45m", "4h", "3d", "1d 4h".
+  internal static string BudgetWords(TimeSpan t) {
+    var mins = Convert.ToInt(Math.Round(t.TotalMinutes));
+    if (mins < 60) { return mins + "m"; }
+    if (mins % 1440 == 0) { return (mins / 1440) + "d"; }
+    if (mins % 60 == 0 && mins < 1440 * 2) { return (mins / 60) + "h"; }
+    if (mins >= 1440) { return (mins / 1440) + "d " + ((mins % 1440) / 60) + "h"; }
+    return (mins / 60) + "h " + (mins % 60) + "m";
+  }
+
+  /// The target for `metric` among a policy's `targets`, read once by the caller.
+  internal static TimeSpan? TargetAmong(List<SlaTarget> targets, SlaMetric metric) {
+    var t = targets.FirstOrDefault(x => x.Metric == metric);
+    if (t == null) { return null; }
+    return t.Within;
+  }
+
+  /// Snapshot the promise onto the item — at start, and on every change the policy is chosen by — and carry the new
+  /// budgets onto the clocks still running. The run calls `Workflow.Retarget()` after it, so the live due times follow.
+  internal static void TakePolicy(WorkItem item) { TakePolicyAt(item, item.DueAt != null ? null : TierOf(item)); }
+
+  /// `TakePolicy`, for an item whose tier the caller has already read. `started`: the item's run is past its start, so it
+  /// may have clocks to carry the new budgets to — at the start it has none yet (only the run starts them), and asking
+  /// for them is two reads for nothing.
+  internal static void TakePolicyAt(WorkItem item, OrganizationTier? tier, bool started = true) {
+    var policy = PolicyAt(item, tier);
+    item.Policy = policy;
+    if (policy == null) {
+      item.FirstResponseWithin = null;
+      item.NextResponseWithin = null;
+      item.ResolutionWithin = null;
+      item.Hours = null;
+      return;
+    }
+    // Its three targets, read once.
+    var targets = policy.Targets.ToList();
+    item.FirstResponseWithin = TargetAmong(targets, SlaMetric.FirstResponse);
+    item.NextResponseWithin = TargetAmong(targets, SlaMetric.NextResponse);
+    item.ResolutionWithin = TargetAmong(targets, SlaMetric.Resolution);
+    item.Hours = policy.Hours;
+    item.AtRiskAt = policy.AtRiskAt;
+    if (!started) { return; }
+    foreach (var c in item.Clocks.Where(c => c.Outcome == ClockOutcome.Running).ToList()) {
+      var target = TargetFor(item, c.Metric);
+      if (target != null) { c.Target = target.Value; c.DueAt = DueOf(item, c); }
+    }
+    Reassess(item);
+  }
+
+  /// After an absolute due date moved: its open resolution clock takes the new budget and the new instant.
+  internal static void RetimeAbsolute(WorkItem item) {
+    var open = OpenClock(item, SlaMetric.Resolution);
+    var target = TargetFor(item, SlaMetric.Resolution);
+    if (open == null || target == null || !IsAbsolute(item, SlaMetric.Resolution)) { return; }
+    open.Target = target.Value;
+    open.DueAt = DueOf(item, open);
+    Reassess(item);
+  }
+}

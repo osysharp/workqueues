@@ -1,0 +1,11 @@
+namespace Osysharp.WorkQueues;
+
+/// WHAT AN ITEM IS, DRAWN BY WHOEVER OWNS ITS KIND — the place on an item's screen, under its head, where a kit (or the
+/// app) shows one kind of item: an approval's amount and steps, a proposal's change, a return's parcel. A kit writes
+/// `component ReturnDetail(Return item) : WorkItemDetail<Return>` and every screen that draws `WorkItemDetail(item)` —
+/// `WorkItemView` does — shows it for a `Return` and for nothing else; an item of a kind nobody draws shows nothing
+/// here. One for every kind is `component Notes<T>(T item) : WorkItemDetail<T>`.
+/// In a test, open the item and assert what the contribution draws: `Assert.Visible("Proposed change")`.
+/// need: show my kind of item in the inbox, a detail view for an item, add a panel to an inbox item
+/// e.g. `WorkItemDetail(item);`
+[Slot] public abstract component WorkItemDetail<T>(T item) where T : entity;

@@ -1,0 +1,38 @@
+namespace Osysharp.WorkQueues;
+
+/// THE COUNTDOWN ON A ROW — what is left of the promise the team owes, in tabular mono: ink while there is time, amber
+/// in its last quarter, red once it is past. A paused item says what it is waiting on instead; an item with no running
+/// promise shows how long ago it arrived. A screen reader hears the promise in the app's words: "first response due in
+/// 42 minutes".
+[Composable]
+internal component SlaChip(WorkRow row, DateTime now) {
+  live var tone = DeskWording.DueTone(row.Handling, row.Sla, row.DueAt, row.Budget, now);
+  render {
+    if (DeskWording.Paused(row.Handling)) {
+      Row(gap: 1, align: Align.Center, label: row.Handling.Label) {
+        Icon(Icons.Pause, size: 12, color: Colors.Waiting);
+        Text(row.Handling == Handling.Paused ? "held" : "waiting", fontFamily: Font.Mono, fontSize: FontSize.Caption,
+             color: Colors.Waiting, whiteSpace: WhiteSpace.Nowrap);
+      }
+    } else if (row.DueAt == null && row.BreachedAt != null && DeskWording.Owes(row.Handling)) {
+      // The engine retired the missed clock: how LATE it is, counted from the miss.
+      Text(ServiceLevels.Countdown(row.BreachedAt.Value, now), fontFamily: Font.Mono, fontSize: FontSize.Caption,
+           fontVariant: FontVariant.TabularNums, whiteSpace: WhiteSpace.Nowrap, color: Colors.Danger,
+           label: (row.DueWord != "" ? row.DueWord : "promise") + " missed " + ServiceLevels.Spoken(now - row.BreachedAt.Value) + " ago");
+    } else if (row.DueAt != null && DeskWording.Owes(row.Handling)) {
+      // What still runs — and, once a promise was missed (a first response), that one too: the row is red for it, and a
+      // screen reader hears both.
+      Text(ServiceLevels.Countdown(row.DueAt.Value, now), fontFamily: Font.Mono, fontSize: FontSize.Caption,
+           fontVariant: FontVariant.TabularNums, whiteSpace: WhiteSpace.Nowrap,
+           color: tone == Tone.Danger ? Colors.Danger : (tone == Tone.Warning ? Colors.Warning : Colors.TextMuted),
+           label: (row.DueWord != "" ? row.DueWord : "promise") + (row.DueAt.Value < now
+             ? " missed " + ServiceLevels.Spoken(now - row.DueAt.Value) + " ago" : " due in " + ServiceLevels.Spoken(row.DueAt.Value - now))
+             + (row.BreachedAt != null && row.BreachedAt.Value <= now
+               ? "; " + (row.MissedWord != "" ? row.MissedWord : "a promise") + " missed " + ServiceLevels.Spoken(now - row.BreachedAt.Value) + " ago"
+               : ""));
+    } else {
+      Text(DeskWording.Ago(row.ArrivedAt, now), fontFamily: Font.Mono, fontSize: FontSize.Caption, color: Colors.TextMuted,
+           fontVariant: FontVariant.TabularNums, whiteSpace: WhiteSpace.Nowrap, label: "arrived " + DeskWording.Ago(row.ArrivedAt, now) + " ago");
+    }
+  }
+}

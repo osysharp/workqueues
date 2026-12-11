@@ -1,0 +1,8 @@
+namespace Osysharp.WorkQueues;
+
+/// An item's lamp. Carries no words: the row beside it says what the item is.
+[Composable]
+internal component WorkLamp(Handling handling, SlaState sla) {
+  live var look = DeskWording.LampFor(handling, sla);
+  render { Lamp(lit: look.Lit, live: look.Live, tone: look.Tone, waiting: look.Waiting); }
+}

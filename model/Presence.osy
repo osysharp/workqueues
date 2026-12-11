@@ -1,0 +1,29 @@
+namespace Osysharp.WorkQueues;
+
+//
+// ⚑ ROUTING READS WHAT A PERSON SAID, NEVER A SOCKET. Online is not available: a held socket is not activity, and an
+//   open tab is not consent to receive work. A person is given work when they are Available, inside their working
+//   hours (in their own zone), not away, and below their capacity.
+
+//
+// An `Absence` is time away — planned (a holiday, a course) or now (`TeamPresence.GoAway`). Its `AbsenceFlow` reaches `From` and
+// hands the person's work over by each queue's `OnAway` rule — to their cover when the cover may hold it, otherwise
+// back to the queue — and withdraws what is offered to them; at `Until` (or `TeamPresence.ComeBack`) they are back and are given
+// work again. Work handed to cover is NOT handed back: it has moved on, and the trail says who took it and why.
+//
+// ⚑ COVER GRANTS NO ACCESS. Cover moves an item only to somebody who may hold it, and `Absence.ActsFor` — "may this person act
+//   for that one while they are away" — is a question the app ASKS, always beside its own rule (an approver's delegate
+//   never approves their own request: `ActsFor(u, this.Item.Approver) && u != this.Item.Requester`).
+
+/// What a person told the inbox about themselves — what ROUTING reads.
+// ⚠ Appended, never inserted: an enum is stored by position.
+public enum Presence {
+  /// Give me work.
+  [Label("Available")] Available,
+  /// Working, but give me nothing new.
+  [Label("Busy")] Busy,
+  /// Away — my work goes to my cover, or back to the queue.
+  [Label("Away")] Away,
+  /// Not working.
+  [Label("Offline")] Offline,
+}

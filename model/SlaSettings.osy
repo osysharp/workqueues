@@ -1,0 +1,4 @@
+namespace Osysharp.WorkQueues;
+
+[Route("/settings/sla")] [Layout(SettingsFrame)] [Authorize(WorksInbox)] [Render(CSR)] [Title("SLA policies")]
+public component SlaSettings() { render { SlaPolicySettings(); } }

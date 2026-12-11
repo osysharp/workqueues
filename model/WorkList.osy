@@ -1,0 +1,32 @@
+namespace Osysharp.WorkQueues;
+
+/// THE INBOX'S LIST — one view of the work (a built-in view, a queue, or a saved view, named by `view`), live, ordered,
+/// filterable, and worked from the keyboard: J/K move, X picks, Enter opens, T takes; with a pick, the bulk bar hands,
+/// moves, re-prioritises and escalates them all, and says why for any it could not. `hrefOf` says where a row opens;
+/// `open` is the item open beside the list (its row is marked).
+///
+/// `whoFor`: who each item is for, by its id — for an app whose requesters have no account (a mail sender is a party,
+/// not a principal), so the kit cannot name them itself. None: the requester's own name, else the organisation.
+/// `onShown(ids, search)`: told which items the list shows (its window) and what it is filtered by, whenever either
+/// changes — so the app reads the names `whoFor` answers for THOSE rows only, never for the whole desk.
+/// `whoMatches`: the items the app finds by who they are for, for the current search — the list's filter keeps them
+/// beside its own matches on title, reference, organisation and requester.
+/// `more` + `onMore`: the app's own change to the picked items (or the row under the cursor), as one more menu on the
+/// bulk bar; `onMore(choice, ids)` — an action of the app's — does it and says how it went, in the app's own words.
+/// `titled`: false where the screen's own header already names the view (a phone, where the list IS the screen) — the
+/// list then says only how many items it holds, rather than its name twice.
+///
+/// ⚑ A WINDOW, NOT THE DESK. The database filters, orders, counts and pages the view (`WorkDesk.FilterOf`, `DeskWording.WorkWindow`): a page
+///   open reads the rows it shows and the clocks and offers of those rows, whatever the desk holds. "Show more" widens
+///   the window.
+[Composable]
+public component WorkList(string view, Func<WorkRow, string> hrefOf, Guid open, string title = "",
+                          Func<Guid, string>? whoFor = null, BulkMenu? more = null,
+                          Action<Guid, List<Guid>>? onMore = null, bool titled = true,
+                          Action<List<Guid>, string>? onShown = null, List<Guid>? whoMatches = null) {
+  // ⚑ A CHANGE OF VIEW IS THE SAME LIST, STARTED OVER: `WorkListView` resets its cursor, picks and filter for the new
+  //   view and asks the app's filter again, so nothing around the rows is drawn twice.
+  render {
+    WorkListView(view, hrefOf, open, title, whoFor, more, onMore, titled, onShown, whoMatches);
+  }
+}

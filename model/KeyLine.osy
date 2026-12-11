@@ -1,0 +1,16 @@
+namespace Osysharp.WorkQueues;
+
+/// One line of a keyboard lesson — the key, spelled by the platform for the reader's keyboard (⌘ on a Mac), and what it
+/// does. `also`: a second key that does the opposite ("J", also "K").
+[Composable]
+public component KeyLine(string keys, string what, string also = "") {
+  render {
+    Row(gap: 3, align: Align.Center) {
+      Row(gap: 1, w: "84px", shrink: 0, align: Align.Center) {
+        KeyHint(keys);
+        if (also != "") { KeyHint(also); }
+      }
+      Text(what, fontSize: FontSize.Label, color: Colors.TextSecondary);
+    }
+  }
+}

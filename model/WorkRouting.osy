@@ -1,0 +1,471 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+using Osysharp.Organizations.ServicePlans;
+using Osysharp.Organizations;
+using Osysharp.ServiceHours;
+
+/// Who is given an item: where it arrives, the routing rules, the offers to the account team and the queue, and the skills it needs.
+public static class WorkRouting {
+  /// "Offered to you — it is yours if you take it within 15 minutes."
+  internal static string OfferedNotice(InboxStep happened) {
+    return happened.Minutes != null && happened.Minutes > 0
+      ? $"Offered to you — it is yours if you take it within {happened.Minutes} minutes." : "Offered to you.";
+  }
+
+  // ── the verbs ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /// Take the item offered to you — the same as `WorkHolding.TakeWork` on it.
+  public static void AcceptOffer(WorkItem item) { WorkHolding.TakeWork(item, null); }
+
+  /// Say no to the item offered to you: it falls through to the next step at once.
+  public static void DeclineOffer(WorkItem item) { Osysharp.WorkQueues.WorkHandling.RaiseDecline(item); }
+
+  /// The live offer on `item`, or null.
+  public static RoutingOffer? OfferOn(WorkItem item) {
+    return RoutingOffer.FirstOrDefault(o => o.Item == item && o.State == OfferState.Offered);
+  }
+
+  // ── the chain (called from the item's run, and from an offer's) ───────────────────────────────────────────────────────
+
+  /// The steps of the chain, in order.
+  internal static HandoverReason StepAt(int i) {
+    if (i == 0) { return HandoverReason.AccountOwner; }
+    if (i == 1) { return HandoverReason.AccountBackup; }
+    return HandoverReason.AccountPod;
+  }
+
+  internal static int StepNumber(HandoverReason step) {
+    if (step == HandoverReason.AccountOwner) { return 0; }
+    if (step == HandoverReason.AccountBackup) { return 1; }
+    return 2;
+  }
+
+  /// Does `item` go through its organisation's account team? Account routing is on, it has an organisation with a
+  /// team, nobody holds it yet, and its queue is not restricted (a restricted queue's work is its members' alone).
+  internal static bool RoutesByAccount(WorkItem item) {
+    return App.Setting<InboxSetup>().AccountRouting && item.Organization != null && item.Assignee == null
+      && item.Queue != null && !item.Queue.Restricted
+      && AccountTeamMember.Any(t => t.Organization == item.Organization);
+  }
+
+  /// Who, at step `i` of the chain: the owner; the backups and the owner's cover; the pod, least loaded first.
+  [SuppressWarning("cost-unbounded-read")]   // one organisation's account team
+  internal static List<Principal> CandidatesAt(WorkItem item, int i) {
+    var people = new List<Principal>();
+    var team = AccountTeamMember.Where(t => t.Organization == item.Organization).Include(t => t.Member).ToList();
+    if (i == 0) {
+      foreach (var t in team) { if (t.Role == AccountTeamRole.Owner) { people.Add(t.Member); } }
+      return people;
+    }
+    if (i == 1) {
+      foreach (var t in team) { if (t.Role == AccountTeamRole.Backup) { people.Add(t.Member); } }
+      foreach (var t in team) {
+        if (t.Role != AccountTeamRole.Owner) { continue; }
+        var cover = CoverOf(t.Member);
+        if (cover != null && !people.Any(p => p.Id == cover.Id)) { people.Add(cover!); }
+      }
+      return people;
+    }
+    var pod = new List<Principal>();
+    var ids = new List<Guid>();
+    foreach (var t in team) { if (t.Role == AccountTeamRole.Member) { pod.Add(t.Member); ids.Add(t.Member.Id); } }
+    // The least loaded first — a pod shares the account's work. Every member's load in ONE grouped read, however big
+    // the pod: asking each member's count inside the sort is a statement per member.
+    var loads = WorkHolding.LoadsOf(ids);
+    return pod.OrderBy(p => loads.ContainsKey(p.Id) ? loads[p.Id] : 0).ThenBy(p => p.DisplayName).ToList();
+  }
+
+  /// Who covers for `person` now: the cover named on their live absence, else on their availability. Null: nobody.
+  internal static Principal? CoverOf(Principal person) {
+    var absence = Absence.FirstOrDefault(a => a.Person == person && a.State == AbsenceState.Away && a.CoveredBy != null);
+    if (absence != null) { return absence.CoveredBy; }
+    var availability = Availability.FirstOrDefault(a => a.Person == person);
+    return availability == null ? null : availability.CoveredBy;
+  }
+
+  /// Why `person` cannot take `item` now — null when they can. What the trail records when they are skipped.
+  internal static Unavailability? WhyNotNow(WorkItem item, Principal person) {
+    if (!MayHold(person, item)) { return Unavailability.MayNotHold; }
+    var now = DurableClock.UtcNow;
+    if (Absence.Any(a => a.Person == person && a.State == AbsenceState.Away)) { return Unavailability.Away; }
+    var a = Availability.FirstOrDefault(x => x.Person == person);
+    if (a != null && a.Status == Presence.Away) { return Unavailability.Away; }
+    if (a != null && a.Status == Presence.Busy) { return Unavailability.Busy; }
+    if (a != null && a.Status == Presence.Offline) { return Unavailability.Offline; }
+    if (a != null && !ServiceHours.IsOpen(a.Hours, now)) { return Unavailability.OffShift; }
+    var cap = a != null && a.Capacity != null ? a.Capacity.Value : item.Queue.DefaultCapacity;
+    if (Load(person) >= cap) { return Unavailability.AtCapacity; }
+    return null;
+  }
+
+  /// Until when `person` is away — their absence's end, else the end their availability names. Null: not said.
+  internal static DateTime? AwayUntil(Principal person) {
+    var absence = Absence.FirstOrDefault(a => a.Person == person && a.State == AbsenceState.Away);
+    if (absence != null) { return absence.Until; }
+    var a = Availability.FirstOrDefault(x => x.Person == person);
+    return a != null && a.Status == Presence.Away ? a.AwayUntil : null;
+  }
+
+  /// Route `item` through its account chain from step `from`: offer it to the first person there who can take it now;
+  /// each one skipped is a step of the trail with why; past the pod, it falls through to the segment queue (or stays in
+  /// its own) and that queue hands it out.
+  internal static void RouteOn(WorkItem item, int from) {
+    for (var i = from; i < 3; i++) {
+      foreach (var person in CandidatesAt(item, i)) {
+        var cannot = WhyNotNow(item, person);
+        if (cannot == null && OfferWork(item, person, StepAt(i))) { return; }
+        var because = cannot ?? Unavailability.MayNotHold;
+        // Each one skipped is a fact of the trail — who, why, until when — not a clause in the next step's words.
+        var skipped = new Handover { Item = item, Step = WorkHolding.NextStep(item), FromQueue = item.Queue, ToQueue = item.Queue,
+                                       Reason = i == 0 ? HandoverReason.OwnerAway : HandoverReason.Skipped, About = person,
+                                       Because = because, Until = because == Unavailability.Away ? AwayUntil(person) : null,
+                                       At = DurableClock.UtcNow };
+        Raise(new RoutingSkipped { Item = item, Step = skipped.StepOf() });
+      }
+    }
+    FallToTheQueue(item);
+  }
+
+  /// Past the account team: to the segment queue that serves its tier or segment, if there is one, and that queue (or
+  /// its own) hands it out.
+  [SuppressWarning("cost-unbounded-read")]   // the desk's active queues — configuration, not data
+  internal static void FallToTheQueue(WorkItem item) {
+    var tier = ServiceLevels.TierOf(item);
+    Queue? pod = null;
+    foreach (var q in Queue.Where(q => q.Active).OrderBy(q => q.Position).ToList()) {
+      if (item.Queue != null && q.Id == item.Queue.Id) { continue; }
+      if (q.ForSegment != "" && q.ForSegment == item.Segment) { pod = q; break; }
+      if (pod == null && q.ForTier != null && tier != null && q.ForTier.Id == tier.Id) { pod = q; }
+    }
+    if (pod != null) {
+      var fromQueue = item.Queue;
+      item.Queue = pod;
+      var fell = new Handover { Item = item, Step = WorkHolding.NextStep(item), FromQueue = fromQueue, ToQueue = pod,
+                                  Reason = HandoverReason.FellThrough, At = DurableClock.UtcNow };
+      Raise(new ItemMoved { Item = item, Step = fell.StepOf() });
+      ServiceLevels.TakePolicy(item);
+    }
+    WorkHolding.Distribute(item, null);
+  }
+
+  /// Offer `item` to `person` at `step`: they see it in "Offered to me", and it falls through after the queue's
+  /// `OfferFor` in the queue's hours. False: not offered — they may not hold it.
+  internal static bool OfferWork(WorkItem item, Principal person, HandoverReason step) {
+    // SECURITY-INVARIANT(inbox-work-goes-only-to-who-may-hold-it) — an offer is a promise to hold; it asks too.
+    if (!MayHold(person, item)) { return false; }
+    var queue = item.Queue;
+    item.OfferedTo = person;
+    var now = DurableClock.UtcNow;
+    new RoutingOffer { Item = item, To = person, Step = step, For = queue.OfferFor, Hours = queue.Hours, At = now,
+                       EndsAt = ServiceHours.After(queue.Hours, now, queue.OfferFor) };
+    var offered = new Handover { Item = item, Step = WorkHolding.NextStep(item), FromQueue = queue, ToQueue = queue, Reason = step,
+                                   About = person, Minutes = (int)queue.OfferFor.TotalMinutes, At = DurableClock.UtcNow };
+    Raise(new ItemOffered { Item = item, Step = offered.StepOf(), To = person });
+    return true;
+  }
+
+  /// The offered person said no (`Declined`), or went away (`TeamPresence.Away`, until `until`): it falls through at once.
+  internal static void Withdraw(WorkItem item, Unavailability because, DateTime? until = null) {
+    var offer = OfferOn(item);
+    if (offer == null || item.OfferedTo == null) { return; }
+    var who = item.OfferedTo;
+    item.OfferedTo = null;
+    var fell = new Handover { Item = item, Step = WorkHolding.NextStep(item), FromQueue = item.Queue, ToQueue = item.Queue,
+                                Reason = HandoverReason.FellThrough, About = who, Because = because, Until = until,
+                                At = DurableClock.UtcNow };
+    Raise(new OfferFellThrough { Item = item, Step = fell.StepOf() });
+    OfferFlow.RaiseSettle(offer);
+    RouteOn(item, StepNumber(offer.Step) + 1);
+  }
+
+  /// The item moved on — taken by the offered person (accepted), or by somebody else (withdrawn): its offer is settled.
+  internal static void SettleOffer(WorkItem item, Principal? holder) {
+    var offer = OfferOn(item);
+    if (offer == null) { return; }
+    if (item.OfferedTo != null && (holder == null || item.OfferedTo.Id != holder.Id)) {
+      Raise(new OfferWithdrawn { Item = item, About = WorkHolding.NameAt(item.OfferedTo), To = WorkHolding.NameAt(holder) });
+    }
+    item.OfferedTo = null;
+    OfferFlow.RaiseSettle(offer);
+  }
+
+  /// The organisations whose account team the viewer is on, each with its open, at-risk, offered and waiting work — the
+  /// viewer's own reads, a fixed handful of statements however many accounts and items.
+  [SuppressWarning("cost-unbounded-read")]   // the tiers (configuration) and the caller's own account-team seats
+  public static List<AccountRow> MyAccounts() {
+    var me = Session.CurrentUser;
+    var rows = new List<AccountRow>();
+    var byOrg = new Dictionary<Guid, AccountRow>();
+    var tiers = new Dictionary<Guid, string>();
+    foreach (var t in OrganizationTier.ToList()) { tiers[t.Id] = t.Name; }
+    foreach (var m in AccountTeamMember.Where(m => m.Member == me).Include(m => m.Organization).ToList()) {
+      if (byOrg.ContainsKey(m.Organization.Id)) { continue; }
+      var tier = m.Organization.Tier;
+      var row = new AccountRow { Organization = m.Organization.Id, Name = m.Organization.Name,
+                                 Tier = tier != null && tiers.ContainsKey(tier.Id) ? tiers[tier.Id] : "" };
+      byOrg[m.Organization.Id] = row;
+      rows.Add(row);
+    }
+    if (rows.Count == 0) { return rows; }
+    var tallies = WorkItem.Where(w => w.Organization != null && w.Handling != Handling.Done && w.Handling != Handling.Closed
+        && w.Handling != Handling.Cancelled && AccountTeamMember.Any(t => t.Organization == w.Organization && t.Member == me))
+      .GroupBy(w => new() { Organization = w.Organization.Id, Handling = w.Handling, Sla = w.Sla, Offered = w.OfferedTo == me })
+      .Select(g => new AccountTally { Organization = g.Key.Organization, Handling = g.Key.Handling, Sla = g.Key.Sla,
+                                      Offered = g.Key.Offered, Count = g.Count() })
+      .ToList();
+    foreach (var t in tallies) {
+      if (t.Organization == null || !byOrg.ContainsKey(t.Organization.Value)) { continue; }
+      var row = byOrg[t.Organization.Value];
+      if (WorkDesk.Working(t.Handling)) {
+        row.Open = row.Open + t.Count;
+        if (t.Sla != SlaState.OnTrack) { row.AtRisk = row.AtRisk + t.Count; }
+        if (t.Offered) { row.Offered = row.Offered + t.Count; }
+      }
+      if (WorkDesk.Waiting(t.Handling)) { row.Waiting = row.Waiting + t.Count; }
+    }
+    return rows.OrderByDescending(r => r.AtRisk).ThenByDescending(r => r.Open).ThenBy(r => r.Name).ToList();
+  }
+
+  /// The item arrived: it waits in the queue the app named, else the first matching rule's, else the app's
+  /// `QueueFor`, else the default queue (made on first use); the matching rules set its priority and skills, its
+  /// language becomes a preferred skill, and the app's own `SkillsFor` and `Routed` are asked. Returns the person a rule
+  /// assigns it to, if any.
+  internal static Principal? Arrive(WorkItem item) { return ArriveAt(item, ServiceLevels.TierOf(item)); }
+
+  /// `Arrive`, for an item whose tier the caller has already read — the run's start reads it once for where the item
+  /// waits and what it is promised.
+  [SuppressWarning("cost-unbounded-read")]   // the desk's active routing rules — configuration, not data
+  internal static Principal? ArriveAt(WorkItem item, OrganizationTier? tier) {
+    var setup = App.Setting<InboxSetup>();
+    var named = item.Queue != null;
+    var vip = item.Requester != null && VipMembership.IsVip(item.Requester!);
+    RoutingRule? routedBy = null;
+    Principal? assignTo = null;
+    RoutingRule? assignedBy = null;
+    var matched = new List<RoutingRule>();
+    foreach (var rule in RoutingRule.Where(r => r.Active).OrderBy(r => r.Position).ThenBy(r => r.Name).ToList()) {
+      if (!rule.Fits(item, tier, vip)) { continue; }
+      matched.Add(rule);
+      if (rule.ToQueue != null && item.Queue == null) { item.Queue = rule.ToQueue; routedBy = rule; }
+      if (rule.SetPriority != null) { item.Priority = rule.SetPriority.Value; }
+      if (rule.NeedSkill != null) { Need(item, rule.NeedSkill, rule.SkillRequired); }
+      if (rule.AssignTo != null && assignTo == null) { assignTo = rule.AssignTo; assignedBy = rule; }
+      if (!rule.ContinueAfter) { break; }
+    }
+    if (item.Queue == null) { item.Queue = setup.Routing.QueueFor(item); }
+    if (item.Queue == null) {
+      var byDefault = WorkDesk.QueueNamed(setup.DefaultQueue);
+      item.Queue = byDefault != null ? byDefault : new Queue { Name = setup.DefaultQueue };
+    }
+    foreach (var need in setup.Routing.SkillsFor(item)) { Need(item, need.Skill, need.Required); }
+    var spoken = LanguageSkill(item.Language);
+    if (spoken != null) { Need(item, spoken, false); }
+
+    var arrived = new Handover { Item = item, Step = WorkHolding.NextStep(item), ToQueue = item.Queue,
+                                   Reason = routedBy != null ? HandoverReason.Rule : HandoverReason.Arrived, Rule = routedBy,
+                                   At = DurableClock.UtcNow };
+    Raise(new ItemQueued { Item = item, Step = arrived.StepOf() });
+    if (routedBy != null) { Raise(new ItemRouted { Item = item, Step = arrived.StepOf() }); }
+    // Each matching rule's own app action, in the rules' order — the app's words for what the kit has none for.
+    foreach (var rule in matched) {
+      if (rule.AppAction.Trim() != "") { setup.Routing.Act(item, rule.AppAction.Trim(), rule.Name); }
+    }
+    setup.Routing.Routed(item);
+    if (assignTo != null) {
+      if (MayHold(assignTo!, item)) {
+        item.Assignee = assignTo;
+        var given = new Handover { Item = item, Step = WorkHolding.NextStep(item), To = assignTo, FromQueue = item.Queue, ToQueue = item.Queue,
+                                     Reason = HandoverReason.Rule, Rule = assignedBy, At = DurableClock.UtcNow };
+        Raise(new HolderChanged { Item = item, Step = given.StepOf() });
+      } else {
+        Raise(new RoutingSkipped { Item = item, Step = new InboxStep { Rule = assignedBy!.Name, About = WorkHolding.NameAt(assignTo), At = DurableClock.UtcNow } });
+      }
+    }
+    return item.Assignee;
+  }
+
+  /// Is `h` work that needs its holder — what load counts?
+  internal static bool Loads(Handling h) {
+    return h == Handling.New || h == Handling.Owed || h == Handling.Answered || h == Handling.WaitingOnOthers;
+  }
+
+  /// How many items `person` holds that need them.
+  public static int Load(Principal person) {
+    return WorkItem.Count(w => w.Assignee == person && (w.Handling == Handling.New || w.Handling == Handling.Owed
+      || w.Handling == Handling.Answered || w.Handling == Handling.WaitingOnOthers));
+  }
+
+  /// Is `item` waiting for somebody to be given it — in a distributing queue, nobody holds it, nothing is offered,
+  /// and it is being worked?
+  internal static bool Pooled(WorkItem item) {
+    return item.Queue != null && item.Assignee == null && item.OfferedTo == null
+      && item.Queue.Distribution != Distribution.Manual
+      && (item.Handling == Handling.New || item.Handling == Handling.Owed || item.Handling == Handling.Answered);
+  }
+
+  /// Who `queue` would give `item` to now, in `order` — on duty (available, inside their hours, not away), below
+  /// capacity, who may hold it, a speaker of its language while the language wait lasts, those holding more of its
+  /// preferred skills first. Null: nobody is free. `except`: never them.
+  [SuppressWarning("cost-unbounded-read")]   // one queue's members; every other read here is keyed by them or by one item
+  internal static QueueMember? Choose(WorkItem item, Queue queue, Distribution order, Guid? except) {
+    var now = DurableClock.UtcNow;
+    // Everything the choice reads, read once: the members, their availability and absences, their skills, their loads.
+    // In a stable order (by name), so a turn among people never given anything is the same on every run.
+    var members = QueueMember.Where(m => m.Queue == queue && m.Active).Include(m => m.Member)
+      .OrderBy(m => m.Member.DisplayName).ToList();
+    if (members.Count == 0) { return null; }
+    var ids = new List<Guid>();
+    foreach (var m in members) { ids.Add(m.Member.Id); }
+    var availability = new Dictionary<Guid, Availability>();
+    foreach (var a in Availability.Where(a => ids.Contains(a.Person.Id)).ToList()) { availability[a.Person.Id] = a; }
+    var away = new List<Guid>();
+    foreach (var a in Absence.Where(a => ids.Contains(a.Person.Id) && a.State == AbsenceState.Away).ToList()) { away.Add(a.Person.Id); }
+    var needs = NeededSkill.Where(n => n.Item == item).ToList();
+    var held = HeldSkill.Where(h => ids.Contains(h.Person.Id)).ToList();
+    var loads = new Dictionary<Guid, int>();
+    var counted = WorkItem.Where(w => w.Assignee != null && ids.Contains(w.Assignee.Id)
+        && (w.Handling == Handling.New || w.Handling == Handling.Owed || w.Handling == Handling.Answered
+            || w.Handling == Handling.WaitingOnOthers))
+      .GroupBy(w => new() { Person = w.Assignee.Id })
+      .Select(g => new LoadOf { Person = g.Key.Person, Count = g.Count() })
+      .ToList();
+    foreach (var l in counted) { loads[l.Person] = l.Count; }
+
+    var speakersOnly = item.Language != "" && now < item.ArrivedAt + queue.LanguageWait;
+    var want = PrimaryTag(item.Language);
+    var languageSkills = new List<Guid>();
+    if (speakersOnly) {
+      foreach (var s in RoutingSkill.Where(s => s.Kind == SkillKind.Language).ToList()) {
+        if (PrimaryTag(s.Code) == want) { languageSkills.Add(s.Id); }
+      }
+    }
+
+    QueueMember? best = null;
+    var bestScore = -1;
+    var bestLevels = -1;
+    var bestRatio = 0.0;
+    DateTime? lastGiven = null;
+    foreach (var m in members) {
+      var pid = m.Member.Id;
+      if (except != null && except.Value == pid) { continue; }
+      Availability? a = availability.ContainsKey(pid) ? availability[pid] : null;
+      if (away.Contains(pid) || !TeamPresence.OnDutyBy(a, now)) { continue; }
+      var load = loads.ContainsKey(pid) ? loads[pid] : 0;
+      var cap = queue.CapacityIn(m, a);
+      if (load >= cap) { continue; }
+      var score = 0;
+      var levels = 0;
+      var missing = false;
+      foreach (var n in needs) {
+        var h = held.FirstOrDefault(x => x.Person.Id == pid && x.Skill.Id == n.Skill.Id);
+        if (h == null) { if (n.Required) { missing = true; } continue; }
+        if (!n.Required) { score = score + 1; levels = levels + h.Level; }
+      }
+      if (missing) { continue; }
+      if (speakersOnly && !held.Any(x => x.Person.Id == pid && languageSkills.Contains(x.Skill.Id))) { continue; }
+      var ratio = (double)load / (double)cap;
+      // More preferred skills first, then higher levels; then the distribution's own order.
+      var better = best == null || score > bestScore || (score == bestScore && levels > bestLevels);
+      if (!better && score == bestScore && levels == bestLevels) {
+        if (order == Distribution.LeastLoaded && ratio != bestRatio) { better = ratio < bestRatio; }
+        else { better = Earlier(m.LastGivenAt, lastGiven); }
+      }
+      if (better) { best = m; bestScore = score; bestLevels = levels; bestRatio = ratio; lastGiven = m.LastGivenAt; }
+    }
+    return best;
+  }
+
+  /// Is `a` before `b`, never-given first?
+  internal static bool Earlier(DateTime? a, DateTime? b) {
+    if (a == null) { return b != null; }
+    if (b == null) { return false; }
+    return a.Value < b.Value;
+  }
+
+  /// `person`'s load dropped, or they are back: pull the pooled items they may be given, oldest-due first — each is
+  /// routed by its own run, which gives it to whoever is free (them, unless somebody was waiting longer). `except`: the
+  /// item that just left them — it is routed by its own step, never straight back.
+  /// `at`: the instant to judge "on duty" by — a run's own; app code (coming back) passes its `DateTime.UtcNow`.
+  [SuppressWarning("cost-unbounded-read")]   // one person's queue memberships
+  internal static void Refill(Principal? person, WorkItem? except = null, DateTime? at = null) {
+    if (person == null) { return; }
+    var me = person!;
+    var now = at != null ? at.Value : DurableClock.UtcNow;
+    var a = Availability.FirstOrDefault(x => x.Person == me);
+    if (!TeamPresence.OnDutyBy(a, now) || Absence.Any(x => x.Person == me && x.State == AbsenceState.Away)) { return; }
+    var free = 0;
+    foreach (var m in QueueMember.Where(m => m.Member == me && m.Active && m.Queue.Distribution != Distribution.Manual).Include(m => m.Queue).ToList()) {
+      var cap = m.Queue.CapacityIn(m, a);
+      if (cap > free) { free = cap; }
+    }
+    free = free - Load(me);
+    if (free <= 0) { return; }
+    var pooled = WorkItem.Where(w => w.Assignee == null && w.OfferedTo == null && w.Queue != null
+        && w.Queue.Distribution != Distribution.Manual
+        && (w.Handling == Handling.New || w.Handling == Handling.Owed || w.Handling == Handling.Answered)
+        && QueueMember.Any(m => m.Queue == w.Queue && m.Member == me && m.Active))
+      .OrderByDescending(w => w.Sla).ThenBy(w => w.ArrivedAt).Take(free).ToList();
+    foreach (var w in pooled) {
+      if (except != null && w.Id == except.Id) { continue; }
+      Osysharp.WorkQueues.WorkHandling.RaiseRoute(w);
+    }
+  }
+
+  /// The leads are told an item nobody has picked up — once, when the queue's pickup time has passed.
+  internal static void PickupDue(WorkItem item) {
+    if (item.Assignee != null || item.OfferedTo != null || item.Queue == null || item.Queue.PickupWithin == null) { return; }
+    var minutes = (int)item.Queue.PickupWithin.Value.TotalMinutes;
+    Raise(new PickupOverdue { Item = item, Queue = item.Queue.Name, Minutes = minutes });
+  }
+
+  /// When, from now, an unheld item's pickup time passes. Null: the queue has none, or it is already held.
+  internal static TimeSpan? PickupIn(WorkItem item) {
+    if (item.Queue == null || item.Queue.PickupWithin == null || item.Assignee != null) { return null; }
+    var left = item.ArrivedAt + item.Queue.PickupWithin.Value - DurableClock.UtcNow;
+    return left <= TimeSpan.Zero ? null : left;
+  }
+
+  /// When, from now, an item's language wait ends — after which anybody free may be given it. Null: no language, a
+  /// queue that gives nothing out, already held, or the wait is over.
+  internal static TimeSpan? LanguageWaitIn(WorkItem item) {
+    if (item.Language == "" || item.Queue == null || item.Queue.Distribution == Distribution.Manual || item.Assignee != null) { return null; }
+    var left = item.ArrivedAt + item.Queue.LanguageWait - DurableClock.UtcNow;
+    return left <= TimeSpan.Zero ? null : left;
+  }
+
+  /// The primary subtag of a BCP-47 tag, lower case: "es-MX" → "es".
+  internal static string PrimaryTag(string tag) {
+    var t = tag.Trim().ToLower();
+    var dash = t.IndexOf("-");
+    return dash < 0 ? t : t.Substring(0, dash);
+  }
+
+  /// The language skill that matches `language`, or null.
+  [SuppressWarning("cost-unbounded-read")]   // the desk's language skills — configuration, not data
+  internal static RoutingSkill? LanguageSkill(string language) {
+    if (language == "") { return null; }
+    var want = PrimaryTag(language);
+    foreach (var s in RoutingSkill.Where(s => s.Kind == SkillKind.Language).ToList()) {
+      if (PrimaryTag(s.Code) == want) { return s; }
+    }
+    return null;
+  }
+
+  /// Say that `item` needs `skill`. A need already there keeps the stronger of the two.
+  internal static void Need(WorkItem item, RoutingSkill skill, bool required) {
+    var had = NeededSkill.FirstOrDefault(n => n.Item == item && n.Skill == skill);
+    if (had == null) { new NeededSkill { Item = item, Skill = skill, Required = required }; return; }
+    if (required && !had.Required) { had.Required = true; }
+  }
+
+  /// The skills `item` needs, by name — "Billing (required), Spanish".
+  [SuppressWarning("cost-unbounded-read")]   // one item's needed skills
+  public static string NeedsOf(WorkItem item) {
+    var parts = new List<string>();
+    foreach (var n in NeededSkill.Where(n => n.Item == item).Include(n => n.Skill).OrderBy(n => n.Skill.Name).ToList()) {
+      parts.Add(n.Required ? n.Skill.Name + " (required)" : n.Skill.Name);
+    }
+    return string.Join(", ", parts);
+  }
+}

@@ -1,0 +1,7 @@
+namespace Osysharp.WorkQueues;
+
+/// When a live offer falls through, by item — read off the offers' own runs.
+public class OfferEnd {
+  public Guid Item;
+  public DateTime? EndsAt;
+}

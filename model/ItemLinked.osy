@@ -1,0 +1,15 @@
+namespace Osysharp.WorkQueues;
+
+/// It was linked to `Other` (as it was named) — the link's kind by its key; `Back`: this is the item the link names
+/// ("Duplicated by #1043" rather than "Duplicate of #1042").
+[Event("It is linked to another")]
+public sealed class ItemLinked {
+  public WorkItem Item;
+  public string Link = "";
+  public string Other = "";
+  public WorkItem? OtherItem;
+  public bool Back;
+  public override string Sentence() { return Words(this); }
+
+  internal static string Words(ItemLinked happened) { return $"Linked: {WorkLinking.LinkWords(happened.Link, happened.Back)} {happened.Other}."; }
+}

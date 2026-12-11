@@ -1,0 +1,4 @@
+namespace Osysharp.WorkQueues;
+
+/// How a line is marked: open beside the list, picked for a bulk change, under the keyboard's cursor, or none.
+public enum LineMark { Plain, Open, Picked, Cursor }

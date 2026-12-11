@@ -1,0 +1,67 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+using Osysharp.ServiceHours;
+
+/// An item offered to one person first. Durable: `OfferFlow` falls it through on time, in the queue's hours.
+public entity RoutingOffer {
+  [Required] WorkItem Item;
+  [Required] Principal To;
+  /// Which step of the account chain: `AccountOwner`, `AccountBackup`, `AccountPod`.
+  HandoverReason Step;
+  /// How long it waits, in `Hours`.
+  TimeSpan For;
+  /// The hours its timer runs in — the queue's when it was offered. None: around the clock.
+  Osysharp.ServiceHours.ServiceHours? Hours;
+  OfferState State;                                    // no default — OfferFlow owns it
+  DateTime At;
+  /// When it falls through: `For` of the queue's working time after `At` — the instant the offer's own run expires
+  /// (`ServiceHours.After`, the engine's walk). What a list counts down to. None: the hours never open.
+  DateTime? EndsAt;
+  // SECURITY-INVARIANT(inbox-service-internals-are-staffs) — the requester's side reads no routing.
+  security { allow read when WorksInbox; }
+
+  /// An offer's time ran out: if it is still the live one, the next step is offered.
+  internal void Lapse() {
+    var item = this.Item;
+    if (item.OfferedTo == null || item.OfferedTo.Id != this.To.Id || item.Assignee != null) { return; }
+    item.OfferedTo = null;
+    var lapsed = new Handover { Item = item, Step = WorkHolding.NextStep(item), FromQueue = item.Queue, ToQueue = item.Queue,
+                                  Reason = HandoverReason.FellThrough, About = this.To, Because = Unavailability.DidNotTake,
+                                  Minutes = (int)this.For.TotalMinutes, At = DurableClock.UtcNow };
+    Raise(new OfferFellThrough { Item = item, Step = lapsed.StepOf() });
+    WorkRouting.RouteOn(item, WorkRouting.StepNumber(this.Step) + 1);
+  }
+}
+
+/// One offer's life: it waits `For` in `Hours`, then falls through to the next step of the account chain. The item's
+/// run settles it when the item is taken, responded to, declined or given to somebody else.
+public workflow OfferFlow {
+  Tracks       = RoutingOffer.State;
+  Autostart    = true;
+  Initial      = Offered;
+  // From when the offer was MADE — now for a live item, and the arrival's own instant for one imported with its history
+  // (its run replays `at:` the time it happened). Started at the import instead, an imported item's offer ran a fresh
+  // quarter of an hour while the list counted down to — and past — the end it was stamped with (seen on the seeded
+  // helpdesk: "→ Elin −34h").
+  StartedAt    = this.Item.At;
+  ServiceHours = this.Item.Hours;
+  Accrues      = [Offered];
+
+  // Raised by the item's run when the item moved on. Ungated (a timer-driven body raises it too) and safe so: its arm
+  // decides nothing from the raise — it reads the item and only ends an offer the item has already moved past.
+  event Settle();
+
+  state Offered {
+    Expire = this.Item.For;
+    on Expire { goto FellThrough; }
+    on Settle {
+      when (this.Item.Item.Assignee != null && this.Item.Item.Assignee.Id == this.Item.To.Id) { goto Accepted; }
+      when (this.Item.Item.OfferedTo == null || this.Item.Item.OfferedTo.Id != this.Item.To.Id) { goto Withdrawn; }
+      default { }
+    }
+  }
+  terminal success Accepted { }
+  terminal success FellThrough { enter { this.Item.Lapse(); } }
+  terminal cancel Withdrawn { }
+}

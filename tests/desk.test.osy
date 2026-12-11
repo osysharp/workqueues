@@ -144,7 +144,7 @@ Queue QueueOf(string name) { return Queue.Single(q => q.Name == name); }
 string Titles(List<WorkRow> rows) { return string.Join(", ", rows.Select(r => r.Title).OrderBy(t => t).ToList()); }
 
 /// The reasons on an item's trail, in order.
-string Trail(WorkItem item) { return string.Join(" → ", TrailOf(item).Select(a => a.Reason.ToString()).ToList()); }
+string Trail(WorkItem item) { return string.Join(" → ", WorkHolding.HandoverTrail(item).Select(a => a.Reason.ToString()).ToList()); }
 
 /// The `cycle`th clock of `metric` on `item`.
 SlaClock ClockOf(WorkItem item, SlaMetric metric, int cycle = 1) {

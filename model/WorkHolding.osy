@@ -1,0 +1,399 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+using Osysharp.Organizations.ServicePlans;
+using Osysharp.Organizations;
+using Osysharp.Presence;
+using Osysharp.ServiceHours;
+
+/// Who holds an item and how it is handed on: taking, handing, letting go, moving and the bulk actions of the desk.
+public static class WorkHolding {
+  /// The people who may hold `item` — its queue's active members, and its organisation's account team where the queue is
+  /// not restricted — less anybody missing a skill it REQUIRES; each with their load, capacity, status, hours and
+  /// languages. Ordered the way a person picks: whoever holds it, then the free (least loaded first), then the rest.
+  [SuppressWarning("cost-unbounded-read")]   // one item's queue and account team; every other read here is keyed by those people
+  [Server, Authorize(IsAuthenticated)]
+  public static List<Candidate> Eligible(WorkItem item) {
+    var result = new List<Candidate>();
+    if (item.Queue == null) { return result; }
+    var queue = item.Queue!;
+    var me = Session.CurrentUser;
+    var now = DateTime.UtcNow;
+    var names = new Dictionary<Guid, string>();
+    var caps = new Dictionary<Guid, int>();
+    var ids = new List<Guid>();
+    // The people as ids first (the members, then the account team), and their names in ONE read after.
+    foreach (var m in QueueMember.Where(m => m.Queue == queue && m.Active)
+        .Select(m => new MemberCap { Person = m.Member.Id, Capacity = m.Capacity }).ToList()) {
+      if (ids.Contains(m.Person)) { continue; }
+      ids.Add(m.Person);
+      caps[m.Person] = m.Capacity != null ? m.Capacity.Value : queue.DefaultCapacity;
+    }
+    if (item.Organization != null && !queue.Restricted) {
+      foreach (var t in AccountTeamMember.Where(t => t.Organization == item.Organization)
+          .Select(t => new MemberCap { Person = t.Member.Id }).ToList()) {
+        if (ids.Contains(t.Person)) { continue; }
+        ids.Add(t.Person);
+        caps[t.Person] = queue.DefaultCapacity;
+      }
+    }
+    if (ids.Count > 0) {
+      foreach (var p in Principal.Where(p => ids.Contains(p.Id)).ToList()) { names[p.Id] = NameOf(p); }
+    }
+    if (ids.Count == 0) { return result; }
+    var required = new List<Guid>();
+    foreach (var n in NeededSkill.Where(n => n.Item == item && n.Required).ToList()) { required.Add(n.Skill.Id); }
+    var held = HeldSkill.Where(h => ids.Contains(h.Person.Id)).Include(h => h.Skill).ToList();
+    var availability = new Dictionary<Guid, Availability>();
+    foreach (var a in Availability.Where(a => ids.Contains(a.Person.Id)).ToList()) { availability[a.Person.Id] = a; }
+    var awayUntil = new Dictionary<Guid, DateTime>();
+    foreach (var a in Absence.Where(a => ids.Contains(a.Person.Id) && a.State == AbsenceState.Away).ToList()) { awayUntil[a.Person.Id] = a.Until; }
+    var loads = LoadsOf(ids);
+    Guid? holder = item.Assignee == null ? null : item.Assignee.Id;
+    foreach (var pid in ids) {
+      var missing = false;
+      foreach (var s in required) { if (!held.Any(h => h.Person.Id == pid && h.Skill.Id == s)) { missing = true; } }
+      if (missing) { continue; }
+      Availability? a = availability.ContainsKey(pid) ? availability[pid] : null;
+      var c = new Candidate { Person = pid, Name = names.ContainsKey(pid) ? names[pid] : "", IsMe = me != null && me.Id == pid,
+                              Holds = holder != null && holder.Value == pid,
+                              Load = loads.ContainsKey(pid) ? loads[pid] : 0, Capacity = caps[pid] };
+      if (a != null) {
+        c.Status = a.Status;
+        if (a.Capacity != null && a.Capacity.Value < c.Capacity) { c.Capacity = a.Capacity.Value; }
+        c.OnHours = ServiceHours.IsOpen(a.Hours, now);
+        if (a.Status == Presence.Away) { c.Away = true; c.AwayUntil = a.AwayUntil; }
+      }
+      if (awayUntil.ContainsKey(pid)) { c.Away = true; c.AwayUntil = awayUntil[pid]; }
+      c.Languages = string.Join(" · ", held.Where(h => h.Person.Id == pid && h.Skill.Kind == SkillKind.Language)
+        .Select(h => h.Skill.Code).ToList());
+      c.Free = !c.Away && c.Status == Presence.Available && c.OnHours && c.Load < c.Capacity;
+      result.Add(c);
+    }
+    return result.OrderBy(c => c.Holds ? 0 : 1).ThenBy(c => c.Free ? 0 : 1)
+      .ThenBy(c => c.Capacity <= 0 ? 1.0 : (double)c.Load / (double)c.Capacity).ThenBy(c => c.Name).ToList();
+  }
+
+  /// The work that needs each of `ids` now — one grouped read.
+  internal static Dictionary<Guid, int> LoadsOf(List<Guid> ids) {
+    var loads = new Dictionary<Guid, int>();
+    foreach (var l in WorkItem.Where(w => w.Assignee != null && ids.Contains(w.Assignee.Id)
+        && (w.Handling == Handling.New || w.Handling == Handling.Owed || w.Handling == Handling.Answered
+            || w.Handling == Handling.WaitingOnOthers))
+      .GroupBy(w => new() { Person = w.Assignee.Id })
+      .Select(g => new LoadOf { Person = g.Key.Person, Count = g.Count() })
+      .ToList()) {
+      loads[l.Person] = l.Count;
+    }
+    return loads;
+  }
+
+  // ── many at once, by id — what a list's bulk bar calls ────────────────────────────────────────────────────────────────
+
+  /// Take every item of `ids` that can be taken; say why for the rest.
+  [SuppressWarning("cost-unbounded-read")]   // one row per id the bulk bar passed
+  [Server, Authorize(IsAuthenticated)]
+  public static BulkResult TakeAll(List<Guid> ids) { return TakeMany(WorkItem.Where(w => ids.Contains(w.Id)).ToList()); }
+
+  /// Move every item of `ids` that can be moved to `queue`; say why for the rest.
+  [SuppressWarning("cost-unbounded-read")]   // one row per id the bulk bar passed
+  [Server, Authorize(IsAuthenticated)]
+  public static BulkResult MoveAll(List<Guid> ids, Guid queue) {
+    var to = Queue.Single(q => q.Id == queue);
+    return MoveMany(WorkItem.Where(w => ids.Contains(w.Id)).ToList(), to);
+  }
+
+  /// Hand every item of `ids` to `person` where they may hold it; say why for the rest.
+  [SuppressWarning("cost-unbounded-read")]   // one row per id the bulk bar passed
+  public static BulkResult HandAllTo(List<Guid> ids, Guid person) {
+    var to = Principal.Single(p => p.Id == person);
+    var result = new BulkResult();
+    foreach (var item in WorkItem.Where(w => ids.Contains(w.Id)).ToList()) {
+      var moved = true;
+      try { HandWorkTo(item, to, item.Assignee == null ? null : item.Assignee.Id); }
+      catch (Exception e) { moved = false; result.NotMoved.Add(item.Title + ": " + e.Message); }
+      if (moved) { result.Moved = result.Moved + 1; }
+    }
+    return result;
+  }
+
+  /// Set the priority of every item of `ids`; say why for the rest.
+  [SuppressWarning("cost-unbounded-read")]   // one row per id the bulk bar passed
+  [Server, Authorize(IsAuthenticated)]
+  public static BulkResult PrioritiseAll(List<Guid> ids, WorkPriority priority) {
+    var result = new BulkResult();
+    foreach (var item in WorkItem.Where(w => ids.Contains(w.Id)).ToList()) {
+      var moved = true;
+      try { Prioritise(item, priority); }
+      catch (Exception e) { moved = false; result.NotMoved.Add(item.Title + ": " + e.Message); }
+      if (moved) { result.Moved = result.Moved + 1; }
+    }
+    return result;
+  }
+
+  /// Escalate every item of `ids` a level, saying `why`; say why not for the rest (the top level has no next).
+  [SuppressWarning("cost-unbounded-read")]   // one row per id the bulk bar passed
+  [Server, Authorize(IsAuthenticated)]
+  public static BulkResult EscalateAll(List<Guid> ids, string why) {
+    var result = new BulkResult();
+    foreach (var item in WorkItem.Where(w => ids.Contains(w.Id)).ToList()) {
+      var moved = true;
+      try { ServiceLevels.EscalateWork(item, why); }
+      catch (Exception e) { moved = false; result.NotMoved.Add(item.Title + ": " + e.Message); }
+      if (moved) { result.Moved = result.Moved + 1; }
+    }
+    return result;
+  }
+
+  // ── how each says itself — the facts as `happened`, in the reader's language ─────────────────────────────────────────
+
+  /// How somebody is named on the trail: their name as it is now, their address when they have none, "" for nobody.
+  internal static string NameAt(Principal? p) {
+    if (p == null) { return ""; }
+    return p.DisplayName != "" ? p.DisplayName : p.Email;
+  }
+
+  /// What a step that put it on somebody says to them — "Handed to you — Ines is away until …", "Escalated to you in L2."
+  internal static string HandedNotice(InboxStep happened) {
+    var by = happened.By;
+    var r = happened.Reason;
+    if ((r == HandoverReason.OwnerAway || r == HandoverReason.Cover || r == HandoverReason.OffHoursCover) && happened.From != "") {
+      return $"Handed to you — {DeskWording.Unavailable(happened.From, Unavailability.Away, happened.Until)}.";
+    }
+    if (r == HandoverReason.Escalated) { return $"Escalated to you in {happened.Queue}."; }
+    if (by != "" && by != happened.To) { return $"{by} handed it to you."; }
+    return "Given to you.";
+  }
+
+  // ── the verbs ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /// Take `item`. `expected` is who the page showed holding it (none: nobody) — if somebody else holds it now, this is
+  /// refused with the sentence naming them. A lead may take it from a colleague; an agent may when the app lets agents
+  /// hand on (`InboxSetup.AgentsHandOn`). Refused for anybody who may not hold it.
+  public static void TakeWork(WorkItem item, Guid? expected = null) {
+    if (LeadsInbox) { Osysharp.WorkQueues.WorkHandling.RaiseTakeOver(item, expected); } else { Osysharp.WorkQueues.WorkHandling.RaiseTake(item, expected); }
+  }
+
+  /// Give `item` back to its queue. The holder may; a lead may for anybody.
+  public static void ReleaseWork(WorkItem item) { Osysharp.WorkQueues.WorkHandling.RaiseRelease(item); }
+
+  /// Hand `item` to `person` — who must be able to hold it. A lead always may; an agent may hand on what they hold, or
+  /// anything when the app lets agents hand on.
+  public static void HandWorkTo(WorkItem item, Principal person, Guid? expected = null) {
+    if (LeadsInbox) { Osysharp.WorkQueues.WorkHandling.RaiseHandOver(item, person, expected); } else { Osysharp.WorkQueues.WorkHandling.RaiseHandTo(item, person, expected); }
+  }
+
+  /// Move `item` to `queue`. A member of that queue may; a lead always may. Its holder keeps it only when they may hold it
+  /// there. The promise is read again — a policy may be keyed by queue.
+  public static void MoveWork(WorkItem item, Queue queue) {
+    if (LeadsInbox) { Osysharp.WorkQueues.WorkHandling.RaiseMoveOver(item, queue); } else { Osysharp.WorkQueues.WorkHandling.RaiseMove(item, queue); }
+  }
+
+  /// Take every item that can be taken; say why for the rest.
+  public static BulkResult TakeMany(List<WorkItem> items) {
+    var result = new BulkResult();
+    foreach (var item in items) {
+      var moved = true;
+      try { TakeWork(item, item.Assignee == null ? null : item.Assignee.Id); }
+      catch (Exception e) { moved = false; result.NotMoved.Add(item.Title + ": " + e.Message); }
+      if (moved) { result.Moved = result.Moved + 1; }
+    }
+    return result;
+  }
+
+  /// Move every item that can be moved to `queue`; say why for the rest.
+  public static BulkResult MoveMany(List<WorkItem> items, Queue queue) {
+    var result = new BulkResult();
+    foreach (var item in items) {
+      var moved = true;
+      try { MoveWork(item, queue); }
+      catch (Exception e) { moved = false; result.NotMoved.Add(item.Title + ": " + e.Message); }
+      if (moved) { result.Moved = result.Moved + 1; }
+    }
+    return result;
+  }
+
+  /// The trail of `item`, oldest first — "why is this here".
+  [SuppressWarning("cost-unbounded-read")]   // one item's trail
+  public static List<Handover> HandoverTrail(WorkItem item) {
+    return Handover.Where(a => a.Item == item).OrderBy(a => a.Step).ToList();
+  }
+
+  /// The next step of `item`'s trail.
+  internal static int NextStep(WorkItem item) {
+    item.Steps = item.Steps + 1;
+    return item.Steps;
+  }
+
+  // ── what the run does (called from WorkHandling's bodies) ─────────────────────────────────────────────────────────────
+
+  public static string NameOf(Principal? p) {
+    if (p == null) { return "Nobody"; }
+    return p.DisplayName != "" ? p.DisplayName : p.Email;
+  }
+
+  /// An item made for one named person is theirs as it arrives, when they may hold it. Answers whether it was given.
+  internal static bool GivenToAddressee(WorkItem item) {
+    if (item.Addressee == null || !MayHold(item.Addressee, item)) { return false; }
+    HoldFor(item, item.Addressee, null, HandoverReason.Addressed, null, true);
+    return true;
+  }
+
+  /// ⭐ FOR A KIT WHOSE ITEMS ARE PUT TO PEOPLE BY NAME: give `item` to `to` from inside a run — a request that went
+  /// unanswered goes on to the next person. Answers false, and changes nothing, when `to` may not hold it (`MayHold`).
+  ///
+  /// ⚑ ONLY A RUN SAYS THIS. Like every change of holder it is the run's to make: called from a page or a plain
+  ///   function it is refused — a person hands work on with `HandWorkTo`, which asks whether THEY may.
+  public static bool AddressWork(WorkItem item, Principal to) {
+    if (!Workflow.InRun) {
+      throw new ValidationException("`AddressWork` is said by a workflow's body — the run that owns the item. A person hands work on with `HandWorkTo`.");
+    }
+    if (!MayHold(to, item)) { return false; }
+    // Whoever holds it now is who it is taken from: the run knows, so nobody "moved first".
+    Guid? holder = item.Assignee == null ? null : item.Assignee.Id;
+    HoldFor(item, to, null, HandoverReason.Addressed, holder, true);
+    return true;
+  }
+
+  /// Somebody other than the page expected holds `item` — refused, naming them and since when.
+  internal static void RefuseIfMovedFirst(WorkItem item, Guid? expected) {
+    if (item.Assignee == null) { return; }
+    if (expected != null && expected.Value == item.Assignee.Id) { return; }
+    var holder = item.Assignee;
+    var since = Handover.Where(a => a.Item == item && a.To == holder).OrderByDescending(a => a.At).FirstOrDefault();
+    throw new ValidationException(ConflictWords.TookFirst(NameOf(holder), since == null ? DurableClock.UtcNow : since.At, now: DurableClock.UtcNow) + ".");
+  }
+
+  /// Put `item` on `to`, done `by`.
+  internal static void HoldFor(WorkItem item, Principal to, Principal? by, HandoverReason reason, Guid? expected, bool asLead) {
+    if (item.Assignee != null && item.Assignee.Id == to.Id) { return; }               // already theirs
+    RefuseIfMovedFirst(item, expected);
+    // SECURITY-INVARIANT(inbox-moving-anothers-work-is-a-leads): unless the app lets agents hand on, only the holder or a
+    // lead moves a held item — an agent cannot take, or hand on, work a colleague holds. The lead path is its own event,
+    // gated `[Authorize(u => LeadsInbox)]`. Guarded by tests/security.test.osy
+    // `an_agent_cannot_take_or_hand_on_work_a_colleague_holds`.
+    var mine = by != null && item.Assignee != null && item.Assignee.Id == by.Id;
+    if (!asLead && !App.Setting<InboxSetup>().AgentsHandOn) {
+      if (item.Assignee != null && !mine) {
+        throw new ValidationException(NameOf(item.Assignee) + " holds this — only a lead can move work a colleague holds.");
+      }
+      if (reason == HandoverReason.HandedOn && !mine) {
+        throw new ValidationException("Only a lead can hand on work you do not hold — take it first.");
+      }
+    }
+    // SECURITY-INVARIANT(inbox-work-goes-only-to-who-may-hold-it): every path that puts an item on a person asks
+    // `MayHold` — so a restricted item is never handed to somebody who then cannot read it. Guarded by
+    // tests/security.test.osy `an_item_is_never_assigned_offered_or_covered_to_someone_who_may_not_hold_it`.
+    if (!MayHold(to, item)) { throw new ValidationException(WhyNot(to, item)); }
+    var from = item.Assignee;
+    // Taking what was offered to you accepts the offer: the trail says which step of the account chain it came by.
+    var offer = WorkRouting.OfferOn(item);
+    var accepted = offer != null && item.OfferedTo != null && item.OfferedTo.Id == to.Id;
+    if (accepted) { reason = offer.Step; }
+    item.Assignee = to;
+    // Said when read: an accepted offer "took the offer", handing it to yourself "took it", else "handed it to".
+    var step = new Handover { Item = item, Step = NextStep(item), From = from, To = to, FromQueue = item.Queue, ToQueue = item.Queue,
+                                Reason = reason, By = by, At = DurableClock.UtcNow };
+    Raise(new HolderChanged { Item = item, Step = step.StepOf() });
+    WorkRouting.SettleOffer(item, to);
+    if (from != null) { WorkRouting.Refill(from, item); }                                          // their load dropped
+  }
+
+  /// Responding to an item offered to you, and held by nobody, accepts it — you are answering it, so it is yours.
+  internal static void AcceptOnResponse(WorkItem item, Principal? responder) {
+    if (responder == null || item.Assignee != null || item.OfferedTo == null || item.OfferedTo.Id != responder.Id) { return; }
+    var offer = WorkRouting.OfferOn(item);
+    if (offer == null || !MayHold(responder!, item)) { return; }
+    item.Assignee = responder;
+    var step = new Handover { Item = item, Step = NextStep(item), To = responder, FromQueue = item.Queue, ToQueue = item.Queue,
+                                Reason = offer.Step, By = responder, At = DurableClock.UtcNow };
+    Raise(new HolderChanged { Item = item, Step = step.StepOf() });
+    WorkRouting.SettleOffer(item, responder);
+  }
+
+  /// Why `person` may not hold `item` — the sentence a refusal carries.
+  [SuppressWarning("cost-unbounded-read")]   // one item's needed skills
+  internal static string WhyNot(Principal person, WorkItem item) {
+    var member = QueueMember.Any(m => m.Queue == item.Queue && m.Member == person && m.Active);
+    var onTheAccount = item.Organization != null && !item.Queue.Restricted
+      && AccountTeamMember.Any(t => t.Organization == item.Organization && t.Member == person);
+    if (!member && !onTheAccount) {
+      return NameOf(person) + " may not hold this — they are not in the " + item.Queue.Name + " queue.";
+    }
+    var lacking = new List<string>();
+    foreach (var n in NeededSkill.Where(n => n.Item == item && n.Required).Include(n => n.Skill).ToList()) {
+      if (!HeldSkill.Any(h => h.Person == person && h.Skill == n.Skill)) { lacking.Add(n.Skill.Name); }
+    }
+    return NameOf(person) + " may not hold this — it needs " + string.Join(", ", lacking) + ", which they do not hold.";
+  }
+
+  /// `item` goes back to its queue, unheld — and, in a queue that hands work out, to whoever is free next (never back to
+  /// who let it go).
+  internal static void LetGo(WorkItem item, Principal? by) {
+    if (item.Assignee == null) { return; }
+    var from = item.Assignee;
+    item.Assignee = null;
+    var step = new Handover { Item = item, Step = NextStep(item), From = from, FromQueue = item.Queue, ToQueue = item.Queue,
+                                Reason = HandoverReason.Released, By = by, At = DurableClock.UtcNow };
+    Raise(new HolderChanged { Item = item, Step = step.StepOf() });
+    Distribute(item, null, from.Id);
+    WorkRouting.Refill(from, item);
+  }
+
+  /// Can the caller take or hand on work a colleague holds? Leads always; agents when the app lets them
+  /// (`InboxSetup.AgentsHandOn`). The run asks again — this only spares a press that would be refused.
+  [Server, Authorize(IsAuthenticated)]
+  public static bool MayMoveOthersWork() { return LeadsInbox || App.Setting<InboxSetup>().AgentsHandOn; }
+
+  /// What `item` opens with (`ItemOpening`). Reads only.
+  public static ItemOpening OpenItem(WorkItem item) {
+    return new ItemOpening { Loaded = true, OthersOk = MayMoveOthersWork(), MetricWords = DeskWording.MetricWords(),
+                             Trail = WorkDesk.Trail(item), LinkWords = WorkLinking.AllLinkWords() };
+  }
+
+  /// Give `item` to the member its queue's distribution picks (`WorkRouting.Choose`). Nobody free: it stays in the pool, and is
+  /// pulled when somebody is. `why` is the reason the trail records when it is a pull (`HandoverReason.Refill`); an arrival records the
+  /// distribution's own (`RoundRobin`, `LeastLoaded`). `except`: never them — they have just let it go.
+  internal static void Distribute(WorkItem item, HandoverReason? why, Guid? except = null) {
+    if (item.Queue == null || item.Assignee != null || item.OfferedTo != null) { return; }
+    var queue = item.Queue;
+    if (queue.Distribution == Distribution.Manual || !queue.Active) { return; }
+    var best = WorkRouting.Choose(item, queue, queue.Distribution, except);
+    if (best == null) {
+      var speakersOnly = item.Language != "" && DurableClock.UtcNow < item.ArrivedAt + queue.LanguageWait;
+      Raise(new ItemPooled { Item = item, Queue = queue.Name, Language = speakersOnly ? item.Language : "" });
+      return;
+    }
+    var reason = why != null ? why.Value
+      : (queue.Distribution == Distribution.RoundRobin ? HandoverReason.RoundRobin : HandoverReason.LeastLoaded);
+    TeamPresence.Give(item, best, reason);
+  }
+
+  /// Change how urgent the item is: the policy is chosen again, and every clock still running is retargeted to the new
+  /// promise, keeping the time already used.
+  public static void Prioritise(WorkItem item, WorkPriority priority) { Osysharp.WorkQueues.WorkHandling.RaiseReprioritise(item, priority); }
+
+  /// Move the item's absolute due date (an extension the law allows, a deadline agreed again), saying why — recorded on
+  /// the item's trail; its resolution clock is retargeted to the new instant.
+  public static void MoveDue(WorkItem item, DateTime due, string why) { Osysharp.WorkQueues.WorkHandling.RaiseMoveDue(item, due, why); }
+
+  // ── the run ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  /// Waiting on anybody — the requester, others, or held.
+  internal static bool IsWaiting(WorkItem item) {
+    return item.Handling == Handling.WaitingOnRequester || item.Handling == Handling.WaitingOnOthers || item.Handling == Handling.Paused;
+  }
+
+  /// Waiting, or answered with nothing owed — where the requester writing makes a response owed again.
+  internal static bool IsWaitingOrAnswered(WorkItem item) { return item.Handling == Handling.Answered || IsWaiting(item); }
+
+  /// The work is done: whatever response is owed ends unanswered, and the resolution is met.
+  internal static void EndTheWork(WorkItem item) {
+    var clocks = ServiceLevels.RunningClocks(item);
+    ServiceLevels.EndClockIn(item, clocks, SlaMetric.FirstResponse);
+    ServiceLevels.EndClockIn(item, clocks, SlaMetric.NextResponse);
+    ServiceLevels.MetIn(item, clocks, SlaMetric.Resolution);
+    item.DoneAt = DurableClock.UtcNow;
+  }
+}

@@ -1,0 +1,10 @@
+namespace Osysharp.WorkQueues;
+
+/// A promise on it was kept — on time, or `Late`.
+[Event("A promise is kept")]
+public sealed class PromiseMet {
+  public WorkItem Item;
+  public SlaMetric Metric;
+  public bool Late;
+  public override string Sentence() { return ServiceLevels.PromiseWords(Metric, Late ? "met-late" : "met"); }
+}

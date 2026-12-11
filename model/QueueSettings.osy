@@ -1,0 +1,161 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+using Osysharp.ServiceHours;
+
+/// QUEUES — where work waits: each queue's name, whether it is restricted, its level and the level above it, how it hands
+/// work out, its timers and hours, what happens to a member's work when they go away — and who works it.
+[Composable]
+public component QueueSettings() {
+  live var admin = AdministersInbox;
+  live var lead = LeadsInbox;
+  [SuppressWarning("ui-page-query-without-a-take")]   // edited in place: a new row joins only an every-row list; configuration, a handful by design
+  live var queues = Queue.Include(q => q.EscalatesTo).Include(q => q.Hours).OrderBy(q => q.Level).ThenBy(q => q.Position)
+    .ThenBy(q => q.Name).ToList();
+  [SuppressWarning("ui-page-query-without-a-take")]   // edited in place: a new row joins only an every-row list; configuration, a handful by design
+  live var members = QueueMember.Include(m => m.Member).Include(m => m.Queue).OrderBy(m => m.Member.DisplayName).ToList();
+  live var calendars = Osysharp.ServiceHours.ServiceHours.OrderBy(h => h.Name).ToList();
+  // Who could be added: everybody who already works a queue. Somebody new is added by their address.
+  live var workers = Principal.Where(p => QueueMember.Any(m => m.Member == p)).OrderBy(p => p.DisplayName).Take(500).ToList();
+  Queue? timing = null;
+  int pickup = 0;
+  int language = 10;
+  int offer = 15;
+  string adding = "";
+  string problem = "";
+  Principal? picked = null;
+  // ONE queue open at a time: the page reads as the queues and who works them, and opens to the one being changed.
+  Guid opened = Guid.Empty;
+  action Open(Queue q) { opened = opened == q.Id ? Guid.Empty : q.Id; picked = null; adding = ""; }
+
+  action AddQueue() { UnitOfWork.Mark("Add a queue"); new Queue { Name = "New queue", Position = queues.Count }; }
+  action Timers(Queue q) {
+    timing = q;
+    pickup = q.PickupWithin == null ? 0 : DeskWording.MinutesOf(q.PickupWithin.Value);
+    language = DeskWording.MinutesOf(q.LanguageWait);
+    offer = DeskWording.MinutesOf(q.OfferFor);
+  }
+  action ApplyTimers() {
+    if (timing == null) { return; }
+    UnitOfWork.Mark("Change the timers of " + timing.Name);
+    timing.PickupWithin = pickup <= 0 ? null : TimeSpan.FromMinutes(pickup);
+    timing.LanguageWait = TimeSpan.FromMinutes(Math.Max(0, language));
+    timing.OfferFor = TimeSpan.FromMinutes(Math.Max(1, offer));
+    timing = null;
+  }
+  action CloseTimers() { timing = null; }
+  action AddPicked(Queue q) {
+    problem = "";
+    if (picked == null) { problem = "Choose somebody to add."; return; }
+    if (members.Any(m => m.Queue.Id == q.Id && m.Member.Id == picked.Id)) { problem = picked.DisplayName + " already works " + q.Name + "."; return; }
+    UnitOfWork.Mark("Add " + picked.DisplayName + " to " + q.Name);
+    new QueueMember { Queue = q, Member = picked };
+    picked = null;
+  }
+  action AddByAddress(Queue q) {
+    problem = "";
+    var email = adding.Trim().ToLower();
+    var p = Principal.FirstOrDefault(x => x.Email == email);
+    if (p == null) { problem = "Nobody signs in as " + adding.Trim() + " — invite them first."; return; }
+    UnitOfWork.Mark("Add " + p.DisplayName + " to " + q.Name);
+    new QueueMember { Queue = q, Member = p };
+    adding = "";
+  }
+  action RemoveMember(QueueMember m) { UnitOfWork.Mark("Remove " + m.Member.DisplayName); m.Delete(); }
+
+  render {
+    SettingsPage("Queues", description: "Where work waits, and who works it. An item lands in the queue a rule or the app names; a queue gives it out by its distribution, within each member's capacity.") {
+      foreach (var q in queues) {
+        SettingsSection(q.Name, description: q.Restricted ? "Restricted — only its members and inbox admins see its work." : "Level " + q.Level,
+                        locked: !admin && !lead, lockedBecause: "Only inbox admins change queues; leads change who works them.") {
+          // At a glance: how it hands work out, its hours, and who works it.
+          Row(gap: 3, align: Align.Center, wrap: Wrapping.Wrap) {
+            Text(q.Distribution.Label + " · " + (q.Hours == null ? "around the clock" : q.Hours.Name)
+                 + (q.EscalatesTo == null ? "" : " · escalates to " + q.EscalatesTo.Name),
+                 fontSize: FontSize.Caption, color: Colors.TextSecondary, grow: 1);
+            Row(gap: "-6px", align: Align.Center, label: "Who works " + q.Name) {
+              foreach (var m in members.Where(x => x.Queue.Id == q.Id && x.Active).Take(6)) {
+                Box(label: m.Member.DisplayName) { Avatar(DeskWording.InitialsOf(m.Member.DisplayName), size: Size.Sm); }
+              }
+            }
+            Text(members.Count(x => x.Queue.Id == q.Id && x.Active) + " working it", fontFamily: Font.Mono,
+                 fontSize: FontSize.Caption, color: Colors.TextMuted, whiteSpace: WhiteSpace.Nowrap);
+            Button(opened == q.Id ? "Close" : "Change", onPress: () => Open(q), tone: Tone.Ghost, size: Size.Sm,
+                   announceAs: (opened == q.Id ? "Close " : "Change ") + q.Name);
+          }
+          if (opened == q.Id) {
+          Stack(gap: 3, animation: KitArrive) {
+          Row(gap: 3, align: Align.End, wrap: Wrapping.Wrap) {
+            Stack(grow: 1, minW: "180px") { Field("Name", value: q.Name, disabled: !admin); }
+            Stack(w: "96px") { NumberField("Level", value: q.Level, min: 1, max: 9, disabled: !admin); }
+            Stack(minW: "180px") {
+              Dropdown("Escalates to", value: q.EscalatesTo, options: queues.Where(x => x.Id != q.Id).ToArray(),
+                       placeholder: "Nowhere — the top", disabled: !admin) { x => Text(x.Name); }
+            }
+          }
+          Row(gap: 3, align: Align.End, wrap: Wrapping.Wrap) {
+            Stack(minW: "200px") { Dropdown("Hands work out", value: q.Distribution, disabled: !admin); }
+            Stack(w: "140px") { NumberField("Capacity each", value: q.DefaultCapacity, min: 1, max: 999, disabled: !admin); }
+            Stack(minW: "200px") { Dropdown("When a member goes away", value: q.OnAway, disabled: !admin); }
+          }
+          Row(gap: 3, align: Align.End, wrap: Wrapping.Wrap) {
+            Stack(minW: "200px") {
+              Dropdown("Working hours", value: q.Hours, options: calendars.ToArray(), placeholder: "Around the clock",
+                       disabled: !admin) { h => Text(h.Name); }
+            }
+            Switch("Restricted", value: q.Restricted, disabled: !admin);
+            Switch("Follow the sun", value: q.CoverOffHours, disabled: !admin);
+          }
+          Row(gap: 2, align: Align.Center) {
+            Text("Pickup " + (q.PickupWithin == null ? "never chased" : ServiceLevels.BudgetWords(q.PickupWithin.Value)) + " · language wait "
+                 + ServiceLevels.BudgetWords(q.LanguageWait) + " · offers " + ServiceLevels.BudgetWords(q.OfferFor),
+                 fontFamily: Font.Mono, fontSize: FontSize.Caption, color: Colors.TextMuted, grow: 1);
+            Button("Timers", onPress: () => Timers(q), tone: Tone.Ghost, size: Size.Sm, disabled: !admin,
+                   announceAs: "Timers of " + q.Name);
+          }
+          Text("Who works it", fontWeight: FontWeight.Medium, pt: 2);
+          Stack(gap: 0, role: UiRole.List, label: "Members of " + q.Name) {
+            if (members.Count(m => m.Queue.Id == q.Id) == 0) {
+              Text("Nobody yet — its work waits in the pool.", fontSize: FontSize.Caption, color: Colors.TextMuted);
+            }
+            foreach (var m in members.Where(x => x.Queue.Id == q.Id)) {
+              Row(gap: 3, align: Align.Center, py: 1, borderBW: 1, border: Colors.Border, role: UiRole.ListItem,
+                  label: m.Member.DisplayName) {
+                Avatar(DeskWording.InitialsOf(m.Member.DisplayName), size: Size.Sm);
+                Text(m.Member.DisplayName, grow: 1, minW: "0");
+                Switch("Active", value: m.Active);
+                IconButton("Remove " + m.Member.DisplayName + " from " + q.Name, () => RemoveMember(m), tone: Tone.Ghost,
+                           size: Size.Sm) { Icon(Icons.Close); }
+              }
+            }
+          }
+          Row(gap: 2, align: Align.End, wrap: Wrapping.Wrap) {
+            Stack(minW: "220px") {
+              Dropdown("Add a member", value: picked, options: workers.Where(p => !members.Any(m => m.Queue.Id == q.Id
+                         && m.Member.Id == p.Id)).ToArray(), placeholder: "Somebody on the team") { p => Text(p.DisplayName); }
+            }
+            Button("Add", onPress: () => AddPicked(q), tone: Tone.Ghost, size: Size.Sm, announceAs: "Add the chosen person to " + q.Name);
+            Stack(grow: 1, minW: "200px") { Field("…or by address", value: adding, placeholder: "name@company.com"); }
+            Button("Add by address", onPress: () => AddByAddress(q), tone: Tone.Ghost, size: Size.Sm, announceAs: "Add to " + q.Name + " by address");
+          }
+          }
+          }
+        }
+      }
+      if (problem != "") { Alert(problem, tone: Tone.Warning); }
+      if (admin) { Row { Button("Add a queue", onPress: AddQueue, tone: Tone.Ghost, size: Size.Sm); } }
+      SaveBar(saved: "Queues saved.");
+    }
+    if (timing != null) {
+      Dialog("Timers of " + timing.Name, onDismiss: CloseTimers, subtitle: "In minutes.") {
+        NumberField("Tell the leads when nobody has picked it up after", value: pickup, min: 0, unit: "min", hint: "0: never.");
+        NumberField("Only speakers of its language for", value: language, min: 0, unit: "min");
+        NumberField("An account offer waits, in the queue's hours", value: offer, min: 1, unit: "min");
+        Row(gap: 2, justify: Justify.End) {
+          Button("Cancel", onPress: CloseTimers, tone: Tone.Ghost);
+          Button("Use these timers", onPress: ApplyTimers, tone: Tone.Primary);
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+namespace Osysharp.WorkQueues;
+
+/// What a policy does when one of its clocks is at risk or breached — each once per clock cycle (`ServiceLevels.Escalate`).
+public entity SlaEscalation {
+  [Required] SlaPolicy Policy;
+  SlaMetric Metric;
+  SlaMoment When;
+  SlaAction Action;
+  Queue? MoveTo;
+  security {
+    allow read when WorksInbox;
+    allow create, update, delete when AdministersInbox;
+  }
+}

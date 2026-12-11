@@ -1,0 +1,10 @@
+namespace Osysharp.WorkQueues;
+
+/// Where an absence stands — `AbsenceFlow`'s.
+// ⚠ Appended, never inserted: an enum is stored by position.
+public enum AbsenceState {
+  [Label("Planned")] Planned,
+  [Label("Away")] Away,
+  [Label("Over")] Over,
+  [Label("Cancelled")] Cancelled,
+}

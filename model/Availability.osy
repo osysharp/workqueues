@@ -1,0 +1,31 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Identity;
+using Osysharp.ServiceHours;
+
+/// A person's routing status, cover, ceiling and working hours. No row: available, around the clock, the queues'
+/// capacity.
+[Unique(Person, "They already have an availability.")]
+public entity Availability {
+  [Required] Principal Person;
+  Presence Status = Presence.Available;
+  /// When they are back, while away. None: until they say so.
+  DateTime? AwayUntil;
+  /// Who takes their work while they are away.
+  Principal? CoveredBy;
+  /// Their ceiling across every queue; none: each queue's.
+  int? Capacity;
+  /// Their working hours, in their zone — "on shift" is `ServiceHours.IsOpen(Hours, now)`. None: around the clock.
+  Osysharp.ServiceHours.ServiceHours? Hours;
+  security {
+    allow read when WorksInbox;
+    // SECURITY-INVARIANT(inbox-only-you-or-a-lead-set-your-availability): a person's status, cover, ceiling and hours
+    // are set by that person or by a lead — never by a colleague, so nobody marks somebody else away and collects their
+    // work. Guarded by tests/security.test.osy `nobody_but_you_or_a_lead_marks_you_away_or_names_your_cover`.
+    // One rule per kind of caller (`when` is who, `where` is which rows) — the floor an app may only tighten is derived
+    // per kind of caller, exactly.
+    allow create, update when WorksInbox || LeadsInbox where Person == user;
+    allow create, update when LeadsInbox;
+    allow delete when LeadsInbox;
+  }
+}

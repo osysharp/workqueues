@@ -1,0 +1,18 @@
+namespace Osysharp.WorkQueues;
+
+using Osysharp.Organizations;
+
+/// One of the viewer's accounts, as "My accounts" shows it.
+public class AccountRow {
+  public Guid Organization;
+  public string Name = "";
+  public string Tier = "";
+  /// Being worked: new, owed, answered.
+  public int Open = 0;
+  /// Being worked and at risk or breached.
+  public int AtRisk = 0;
+  /// Offered to the viewer now.
+  public int Offered = 0;
+  /// Waiting on the requester, on others, or held.
+  public int Waiting = 0;
+}

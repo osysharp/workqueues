@@ -1,0 +1,60 @@
+namespace Osysharp.WorkQueues;
+
+/// One promise on one item: its first response; each next response (`Cycle` 1, 2, …); its resolution. Written by the
+/// run as the clock starts, pauses, goes at risk, is met or is breached. The LIVE due time is the run's
+/// (`Workflow.WorkByItem` / `Work`); this row is the RECORD that outlives the run, and what reports aggregate.
+public entity SlaClock {
+  [Required] WorkItem Item;
+  SlaMetric Metric;
+  int Cycle = 1;
+  /// The budget, in the item's hours — retargeted with the item's priority.
+  TimeSpan Target;
+  DateTime StartedAt;
+  /// When it went at risk, was met, was breached — each once.
+  DateTime? AtRiskAt;
+  DateTime? MetAt;
+  DateTime? BreachedAt;
+  /// Business time consumed: while it runs, up to `RunningSince`; once it ends, all of it.
+  TimeSpan BusinessTime = TimeSpan.Zero;
+  /// When it last started or resumed running. None while paused or ended.
+  DateTime? RunningSince;
+  /// When it runs out, while it runs — what is left of its budget, walked in the item's hours from `RunningSince`
+  /// (`ServiceHours.After`, the engine's walk). Kept as the clock starts, resumes, pauses and is retargeted, so a screen
+  /// counts down to it live without asking the server how much business time has passed. None while paused or ended.
+  DateTime? DueAt;
+  ClockOutcome Outcome = ClockOutcome.Running;
+  security {
+    allow read when WorksInbox;
+    // SECURITY-INVARIANT(inbox-a-restricted-queue-is-read-by-its-members-only), the promise half: a promise says that an item exists, when it arrived, and when it was late. So it follows its item —
+    // unreadable to staff outside a restricted queue, as the item is, or a technician outside "Locks" would count
+    // promises on a job he cannot see. Guarded by Osysharp.WorkQueues.Reports'
+    // tests/security.test.osy `a_job_in_a_restricted_queue_counts_only_for_those_who_may_see_it`.
+    deny read when WorksInbox && !AdministersInbox where Item.Queue != null && Item.Queue.Restricted
+      && !QueueMember.Any(m => m.Queue == Item.Queue && m.Member == user && m.Active) && Item.Assignee != user;
+  }
+
+  /// What is left of a promise now: to its due instant while it runs, its unused budget while paused.
+  public TimeSpan LeftOf(DateTime now) {
+    if (this.RunningSince != null && this.DueAt != null) { return this.DueAt.Value - now; }
+    return this.Target - this.BusinessTime;
+  }
+
+  /// A clock's figure: what is left ("0:42"), how late ("−0:05"), "paused", or how it ended.
+  internal string Figure(TimeSpan left) {
+    if (this.Outcome == ClockOutcome.Met) { return "met"; }
+    if (this.Outcome == ClockOutcome.Breached) { return "met late"; }
+    if (this.Outcome == ClockOutcome.Cancelled) { return "—"; }
+    var now = DateTime.UtcNow;
+    var figure = ServiceLevels.Countdown(now + left, now);
+    return this.RunningSince != null ? figure : figure + " · paused";
+  }
+
+  /// A clock in words, for a screen reader: "due in 42 minutes", "missed 5 minutes ago", "paused, 3 hours left", "met".
+  internal string Words(TimeSpan left) {
+    if (this.Outcome == ClockOutcome.Met) { return "met"; }
+    if (this.Outcome == ClockOutcome.Breached) { return "met late"; }
+    if (this.Outcome == ClockOutcome.Cancelled) { return "ended"; }
+    if (this.RunningSince == null) { return "paused, " + ServiceLevels.Spoken(left) + " left"; }
+    return left.TotalSeconds < 0.0 ? "missed " + ServiceLevels.Spoken(left) + " ago" : "due in " + ServiceLevels.Spoken(left);
+  }
+}

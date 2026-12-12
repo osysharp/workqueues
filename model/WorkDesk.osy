@@ -6,7 +6,8 @@ using Osysharp.Organizations;
 
 /// What the desk reads: the rows of a view, the waiting and working counts, and an item's trail.
 public static class WorkDesk {
-  /// `InboxView.AppFiltered` for the saved view `id` — none when there is no such view, or it has no app filter.
+  /// The items the saved view `id`'s app filter keeps (the app's own `InboxSetup.Views.Narrow`, asked on the server) — none
+  /// when there is no such view, or it has no app filter.
   [Server, Authorize(IsAuthenticated)]
   public static List<Guid> AppFilteredBy(Guid id) {
     var view = InboxView.FirstOrDefault(v => v.Id == id);

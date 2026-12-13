@@ -27,7 +27,7 @@
 //
 // Docs: osy docs workflow-inbox-kit · osy docs security-inbox-kit.
 package Osysharp.WorkQueues {
-  version "2.1.0";
+  version "2.2.0";
   minPlatform "0.29.4";
   layout "Osysharp.WorkQueues" members;
   summary     "work queues, who holds what, and the service levels promised on it, over any item an app derives from WorkItem — and typed links between items, of kinds the app declares — with the screens a team works it from.";
@@ -35,7 +35,7 @@ package Osysharp.WorkQueues {
   // The personal data its own fields hold (`[Classification(Personal.X)]`): an app maps a level onto its own
   // classification, or leaves it to each row's own security.
   personal Content;
-  use Osysharp.Identity@0;
+  use Osysharp.Identity@1;
   // Who an item is for — a customer organisation (`CustomerAccount`) — and its tier, account team and VIPs, read from
   // the Accounts add-on — never written.
   use Osysharp.Organizations@1;
